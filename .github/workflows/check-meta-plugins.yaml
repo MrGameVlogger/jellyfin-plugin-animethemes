@@ -1,0 +1,167 @@
+name: '🔍 Check meta-plugins pin'
+
+on:
+  schedule:
+    - cron: '45 2 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/build.yaml'
+      - '.github/workflows/test.yaml'
+      - '.github/workflows/scan-codeql.yaml'
+      - '.github/workflows/sync-labels.yaml'
+      - '.github/workflows/check-meta-plugins.yaml'
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/build.yaml'
+      - '.github/workflows/test.yaml'
+      - '.github/workflows/scan-codeql.yaml'
+      - '.github/workflows/sync-labels.yaml'
+      - '.github/workflows/check-meta-plugins.yaml'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check:
+    name: meta-plugins pin vs upstream
+    runs-on: ubuntu-latest
+    if: ${{ github.repository == 'MrGameVlogger/jellyfin-plugin-animethemes' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Dependabot does not track branch-SHA pins, so without this workflow the
+      # jellyfin-meta-plugins pin drifts silently. Every run reports the upstream
+      # delta (commits + files) in the job summary. A bump PR is opened only when
+      # the delta is more than submodule-pointer churn, since only then can the
+      # reusable workflows this repo calls be affected.
+      - name: Check the meta-plugins pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          pin_files="$(grep -rlE 'jellyfin/jellyfin-meta-plugins/\.github/workflows/[A-Za-z0-9._-]+@[0-9a-f]{40}' .github/workflows/ | sort || true)"
+          if [ -z "${pin_files}" ]; then
+            echo "::error::no jellyfin/jellyfin-meta-plugins pins found under .github/workflows/"
+            exit 1
+          fi
+
+          pins="$(printf '%s\n' "${pin_files}" | xargs grep -hoE 'jellyfin/jellyfin-meta-plugins/\.github/workflows/[A-Za-z0-9._-]+@[0-9a-f]{40}' | sed 's/.*@//' | sort -u)"
+          pin_count="$(printf '%s\n' "${pins}" | grep -c .)"
+          if [ "${pin_count}" != "1" ]; then
+            echo "::error::expected exactly one distinct meta-plugins pin across .github/workflows/, found ${pin_count}:"
+            printf '%s\n' "${pins}"
+            exit 1
+          fi
+          pin="${pins}"
+          echo "pinned: ${pin}"
+
+          git remote add meta-plugins https://github.com/jellyfin/jellyfin-meta-plugins.git
+          git fetch --no-tags meta-plugins master
+          master="$(git rev-parse FETCH_HEAD)"
+          echo "upstream master: ${master}"
+
+          {
+            echo "## jellyfin-meta-plugins pin"
+            echo ""
+            echo "- pinned: \`${pin}\`"
+            echo "- upstream master: \`${master}\`"
+            echo ""
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          if [ "${pin}" = "${master}" ]; then
+            echo "meta-plugins pin ${pin} is current"
+            echo "Pin is current." >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          behind="$(git rev-list --count "${pin}..${master}")"
+          {
+            echo "**${behind} commit(s)** upstream since the pin."
+            echo ""
+            echo "### Commits"
+            echo ""
+            echo '```'
+            git log --format='%h %s' "${pin}..${master}"
+            echo '```'
+            echo ""
+            echo "### Files"
+            echo ""
+            echo '```'
+            git diff --name-status "${pin}" "${master}"
+            echo '```'
+            echo ""
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          # A pure submodule-pointer bump cannot change what the reusable
+          # workflows do; anything else (workflow or script changes) can.
+          non_submodule="$(git diff --raw "${pin}" "${master}" | awk '$1 != ":160000" || $2 != "160000"' | grep -c . || true)"
+          if [ "${non_submodule}" = "0" ]; then
+            echo "upstream delta is submodule-pointer churn only"
+            echo "Submodule-pointer churn only; the reusable workflows this repo calls are unchanged. No bump PR." >> "${GITHUB_STEP_SUMMARY}"
+            echo "::notice::meta-plugins pin ${pin} is behind master (${master}), but the delta is submodule-only churn"
+            exit 0
+          fi
+
+          echo "upstream delta contains substantive changes"
+          echo "Substantive changes in the delta; a bump PR is warranted." >> "${GITHUB_STEP_SUMMARY}"
+          echo "::notice::meta-plugins pin ${pin} is behind master (${master}) with substantive changes"
+
+          if [ "${{ github.event_name }}" != "schedule" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            echo "::notice::the weekly Check meta-plugins pin run opens the bump PR"
+            exit 0
+          fi
+
+          commits="$(git log --format='%h %s' "${pin}..${master}")"
+          files="$(git diff --name-status "${pin}" "${master}")"
+          short="$(printf '%.7s' "${master}")"
+          branch="chore/meta-plugins-${short}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b "${branch}"
+          printf '%s\n' "${pin_files}" | xargs sed -i "s/${pin}/${master}/g"
+          printf '%s\n' "${pin_files}" | xargs git add
+          git commit -m "chore(deps): bump jellyfin-meta-plugins reusable workflows to ${short}"
+          git push --force -u origin "${branch}"
+
+          body="$(printf '%s\n' \
+            '## Summary' \
+            '' \
+            "The \`jellyfin/jellyfin-meta-plugins\` reusable-workflow pin is \`${pin}\`; upstream \`master\` is \`${master}\`." \
+            '' \
+            "Dependabot does not track branch-SHA pins, so the weekly \`Check meta-plugins pin\` workflow opened this PR." \
+            '' \
+            '## Testing' \
+            '' \
+            '- [ ] Tested against Jellyfin 12.x: n/a (workflow pin only)' \
+            '- [ ] Ran the "Search For Anime Themes" scheduled task: n/a (workflow pin only)' \
+            '' \
+            '## Notes' \
+            '' \
+            "Commits since the pin (${behind}):" \
+            '' \
+            '```' \
+            "${commits}" \
+            '```' \
+            '' \
+            'Changed files:' \
+            '' \
+            '```' \
+            "${files}" \
+            '```')"
+
+          open="$(gh pr list --head "${branch}" --state open --json number --jq 'length')"
+          if [ "${open}" != "0" ]; then
+            echo "PR for ${branch} already open -- refreshing its body"
+            gh pr edit "$(gh pr list --head "${branch}" --state open --json number --jq '.[0].number')" --body "${body}"
+            exit 0
+          fi
+          gh pr create --base "${{ github.event.repository.default_branch }}" --head "${branch}" \
+            --title "chore(deps): bump jellyfin-meta-plugins reusable workflows to ${short}" \
+            --body "${body}" \
+            --label dependencies

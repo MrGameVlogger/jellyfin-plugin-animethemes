@@ -154,11 +154,15 @@ clients that keep list order; `jellyfin-ordered-theme-playback.user.js` in the r
 
 ## CI and GitHub
 
-8 workflows (`build`, `test`, `check-jprm`, `scan-codeql` for C#, `scan-codeql-actions` for Actions
-and JS, `dependency-review`, `sync-labels`, `publish`) plus Dependabot (`.github/dependabot.yml`:
+9 workflows (`build`, `test`, `check-jprm`, `check-meta-plugins`, `scan-codeql` for C#,
+`scan-codeql-actions` for Actions and JS, `dependency-review`, `sync-labels`, `publish`) plus
+Dependabot (`.github/dependabot.yml`:
 weekly nuget and github-actions, `dependencies`/`nuget`/`github-actions` labels). Renovate was
 removed to avoid duplicate PRs. Workflows are fork-aware (`${{ github.repository }}` gates) and call
-reusable `jellyfin/jellyfin-meta-plugins` workflows at SHA pins.
+reusable `jellyfin/jellyfin-meta-plugins` workflows at SHA pins. `check-meta-plugins` (weekly and on
+changes to the workflows that hold the pin) diffs the pin against upstream `master` in the job
+summary and opens a bump PR only when the delta is more than submodule-pointer churn; Dependabot
+cannot track branch-SHA pins, so without it the pin drifts silently.
 
 `publish.yaml` runs on GitHub release. JPRM builds the zip, the assets (md5 and sha256 checksums)
 go to the release, and `jprm repo add ./manifest.json <zip> --plugin-url …` updates `manifest.json`
