@@ -7,7 +7,7 @@ on:
 
 jobs:
   call:
-    uses: jellyfin/jellyfin-meta-plugins/.github/workflows/sync-labels.yaml@5f6990aa467ae0a6b62c91ad0502e3e1a53117ce # master
+    uses: jellyfin/jellyfin-meta-plugins/.github/workflows/sync-labels.yaml@4d89f036dcab06d3436423c920e43429f8dd0bef # master
     permissions:
       contents: read
       issues: write
