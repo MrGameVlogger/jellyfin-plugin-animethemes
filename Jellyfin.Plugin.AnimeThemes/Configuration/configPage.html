@@ -49,6 +49,12 @@
                                 <input id="ExcludeLibraries" name="ExcludeLibraries" type="text" is="emby-input" />
                                 <div class="fieldDescription">Matching libraries will be ignored even if they are matched by the above regex. Leave empty for no exclusions. Case-insensitive.</div>
                             </div>
+                            <div class="checkboxContainer checkboxContainer-withDescription">
+                                <label class="emby-checkbox-label">
+                                    <input id="MatchByTitle" name="MatchByTitle" type="checkbox" is="emby-checkbox" />
+                                    <span>Match items without provider ids by title (can mis-attribute remakes and similar titles)</span>
+                                </label>
+                            </div>
                         </div>
 
                         <fieldset>
@@ -64,6 +70,7 @@
                                     <select is="emby-select" id="AudioFetchType" name="AudioFetchType" class="emby-select-withcolor emby-select">
                                         <option value="None">Don't download</option>
                                         <option value="Single">Single theme</option>
+                                        <option value="Random">Random theme</option>
                                         <option value="All">All themes</option>
                                     </select>
                                 </div>
@@ -116,6 +123,7 @@
                                     <select is="emby-select" id="VideoFetchType" name="VideoFetchType" class="emby-select-withcolor emby-select">
                                         <option value="None">Don't download</option>
                                         <option value="Single">Single theme</option>
+                                        <option value="Random">Random theme</option>
                                         <option value="All">All themes</option>
                                     </select>
                                 </div>
@@ -207,6 +215,7 @@
                         config.DegreeOfParallelism = document.querySelector("#DegreeOfParallelism").value;
                         config.IncludeLibraries = document.querySelector("#IncludeLibraries").value;
                         config.ExcludeLibraries = document.querySelector("#ExcludeLibraries").value;
+                        config.MatchByTitle = document.querySelector("#MatchByTitle").checked;
 
                         const target = seriesTitle.matches(".selected") ? config : (config.MovieSettings ??= { AudioSettings: {}, VideoSettings: {} });
 
@@ -234,6 +243,7 @@
                         document.querySelector("#DegreeOfParallelism").value = config.DegreeOfParallelism;
                         document.querySelector("#IncludeLibraries").value = config.IncludeLibraries;
                         document.querySelector("#ExcludeLibraries").value = config.ExcludeLibraries;
+                        document.querySelector("#MatchByTitle").checked = !!config.MatchByTitle;
 
                         const target = seriesTitle.matches(".selected") ? config : (config.MovieSettings ??= { AudioSettings: {}, VideoSettings: {} });
 

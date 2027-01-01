@@ -46,9 +46,11 @@ Single project (`Jellyfin.Plugin.AnimeThemes`), no test project. Execution flow:
    (`GetApplicableItems`), then `Series` and `Movie` items are queried (`InternalItemsQuery`,
    `IsVirtualItem = false`, `Recursive = true`, scoped to the matched libraries).
 3. Items are chunked (50) into `AnimeThemesDownloader.ResolveItems`:
-    - collects the item's AniDB provider id (`TryGetProviderId("AniDB", …)`, **case-insensitive**
-      dictionary, so any casing works) and any **child seasons'** AniDB ids
-    - `AnimeThemesApi.FindByAniDbId` batches ids (25 per request) and expands each match with the
+    - collects the item's external ids for the supported sites (AniDB, AniList, MAL; provider id
+      keys `AniDB` / `AniList` / `MAL` or `MyAnimeList`, **case-insensitive** dictionary) and any
+      **child seasons'** ids; with `MatchByTitle` on, items without any id fall back to a title
+      search (`search` query, gated by the season-matching title rules and the year window)
+    - `AnimeThemesApi.FindByExternalIds` batches ids (25 per request per site) and expands each match with the
       sibling anime in its AnimeThemes `series` group that are **seasons of the same show**. The
       series grouping is franchise-wide (spin-offs, movies, remakes; remakes share the exact title,
       and only the year separates them), so siblings pass two gates: `IsSameShow` (same format and
@@ -110,7 +112,8 @@ Other pieces:
 `{order}_{name}__{marker}__{size}-other.ext` in `theme-music/` (`.mp3`) or `backdrops/` (`.webm`):
 
 - `order` is the theme-type rank and a **per-type 1-based counter** (`0-01`, `0-02` … for openings,
-  `1-` for insert songs, `2-` for endings), numbered in (year, sequence, version, name) order.
+  `1-` for insert songs, `2-` for endings), numbered in (year, season, sequence, version, name)
+  order.
   Numbers are unique within the pool. Never reuse the per-anime `sequence` (multi-season pools
   produced duplicate `0-01`s and `0-00` for null sequences)
 - `name` is the song title (`Theme.song.title.romaji`, sanitized) when the API provides one, and
@@ -141,12 +144,14 @@ clients that keep list order; `jellyfin-ordered-theme-playback.user.js` in the r
 ## Config surface (PluginConfiguration)
 
 - `DegreeOfParallelism` (1 to 8, clamped ≥ 1), `IncludeLibraries` / `ExcludeLibraries` (regexes),
-  and per-media-type `MediaTypeConfiguration`: `FetchType` (None/Single/All), ignore flags,
-  `Volume` (baked in), `NormalizeLoudness` (ffmpeg `loudnorm` instead of fixed volume).
+  `MatchByTitle` (opt-in title matching for items without provider ids), and per-media-type
+  `MediaTypeConfiguration`: `FetchType` (None/Single/Random/All; Random is pseudo-random but
+  stable per item, so runs never churn downloads), ignore flags, `Volume` (baked in),
+  `NormalizeLoudness` (ffmpeg `loudnorm` instead of fixed volume).
 - Series use the **global** Audio/Video settings; Movies use `MovieSettings` (a separate
   `CollectionTypeConfiguration`). See `HandleAsync`.
 - The config page posts numbers as strings; Jellyfin's `JsonDefaults` (`AllowReadingFromString`,
-  string enums) coerces them. `FetchType` values are the enum names (`None`/`Single`/`All`).
+  string enums) coerces them. `FetchType` values are the enum names (`None`/`Single`/`Random`/`All`).
 
 ## API etiquette (AnimeThemes)
 
@@ -223,7 +228,9 @@ against PyPI and opens a bump PR when it falls behind.
 
 ## Log vocabulary (users quote these in bug reports)
 
-- `Skipping N of M item(s) without an AniDB provider id`: the AniDB plugin is missing or metadata is not refreshed.
+- `Skipping N of M item(s) without a supported provider id (AniDB/AniList/MAL)`: no metadata plugin wrote an id; install one and refresh metadata, or enable `MatchByTitle`.
+- `AnimeThemes API announcement: …`: the API published a notice (e.g. planned maintenance); logged at warning level at the start of each run with the link title and resolved URL.
+- `Title search for … matched …`: the title fallback ran for an item without provider ids.
 - `{Type}: AnimeThemes has no themes for this anime yet`: the series exists upstream and no openings or endings are published.
 - `{Type}: none of the N available theme video(s) match the configured filters`: relax the ignore flags.
 - `keeping existing theme files because a download failed this run`: cleanup was skipped; the next run retries the download and then cleans up.

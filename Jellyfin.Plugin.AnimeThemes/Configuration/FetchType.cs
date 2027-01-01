@@ -18,5 +18,10 @@ public enum FetchType
     /// <summary>
     /// Download all files.
     /// </summary>
-    All
+    All,
+
+    /// <summary>
+    /// Download one pseudo-random file, stable per item so runs never churn downloads.
+    /// </summary>
+    Random
 }
