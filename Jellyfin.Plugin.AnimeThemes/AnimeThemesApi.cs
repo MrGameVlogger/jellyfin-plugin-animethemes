@@ -33,14 +33,12 @@ public sealed class AnimeThemesApi : IDisposable
     /// </summary>
     private const int MaxSeasonYearGap = 10;
 
-    private const string FindAnimeByExternalSiteQuery = """
+    private const string FilterAnimeByExternalSiteQuery = """
         query ($ids: [Int!]!) {
-            findAnimeByExternalSite(site: ANIDB, id: $ids) {
+            filterAnimeByExternalSite(site: ANIDB, id: $ids) {
                 ...AnimeDetails
                 series {
                     nodes {
-                        id
-                        name
                         anime {
                             nodes {
                                 ...AnimeDetails
@@ -59,13 +57,11 @@ public sealed class AnimeThemesApi : IDisposable
             title {
                 romaji
             }
-            resources {
-                nodes {
-                    site
-                    externalId
-                }
+            resourcesV2 {
+                site
+                externalId
             }
-            animethemes {
+            themes {
                 id
                 type
                 sequence
@@ -73,7 +69,7 @@ public sealed class AnimeThemesApi : IDisposable
                 group {
                     name
                 }
-                animethemeentries {
+                entries {
                     id
                     version
                     episodes
@@ -297,7 +293,7 @@ public sealed class AnimeThemesApi : IDisposable
 
     private async ValueTask<AnimeResponse?> QueryBatchAsync(int[] ids, CancellationToken cancellationToken)
     {
-        var payload = new { query = FindAnimeByExternalSiteQuery, variables = new { ids } };
+        var payload = new { query = FilterAnimeByExternalSiteQuery, variables = new { ids } };
 
         try
         {

@@ -15,7 +15,7 @@ dotnet format Jellyfin.Plugin.AnimeThemes.sln --verify-no-changes
 - There is **no unit test suite** (`test.yaml` only builds). Verify behavior against the live
   AnimeThemes GraphQL API (`https://graphql.animethemes.moe/`, POST to `/`) with a scratch console
   app that references the plugin project. Useful probes: introspect `__type(name: "...")` for schema
-  details; call `findAnimeByExternalSite` with real AniDB ids (for example `69` = One Piece, a
+  details; call `filterAnimeByExternalSite` with real AniDB ids (for example `69` = One Piece, a
   worst-case franchise) and assert deserialization, series expansion and `size` binding.
 - **Before pushing**: build and `dotnet format` clean, then let CodeQL run on the push and confirm
   **0 open code-scanning alerts** (GitHub MCP tools can list them from the session).
@@ -53,8 +53,9 @@ Single project (`Jellyfin.Plugin.AnimeThemes`), no test project. Execution flow:
 
 Other pieces:
 
-- `AnimeThemesApi.cs`: GraphQL client. `findAnimeByExternalSite(site: ANIDB, id: [Int!])` is
-  purpose-built for this plugin; the JSON:API it used to call is **deprecated and will be
+- `AnimeThemesApi.cs`: GraphQL client. `filterAnimeByExternalSite(site: ANIDB, id: [Int!])`
+  (renamed from `findAnimeByExternalSite` in the 2026 schema update) is purpose-built for this
+  plugin; the JSON:API it used to call is **deprecated and will be
   removed**. Do not use it. GraphQL errors arrive as HTTP 200 with `errors[]`.
 - `AnimeRelations.cs`: AniList relation lookups (prequel/sequel graph) used to tell seasons from
   spin-offs; batched at 15 ids per request with 500 ms pacing because AniList rate-limits by query
@@ -64,8 +65,12 @@ Other pieces:
   honors `Retry-After`). `AnimeThemesDownloader` is a **singleton** (it is captured by the
   singleton scheduled task).
 - `Models/`: GraphQL DTOs, **one type per file** (StyleCop SA1402). Everything binds via
-  `JsonPropertyName`; GraphQL connections arrive as `{ nodes: [...] }` wrappers
-  (`ResourceConnection`, `VideoConnection`, `SeriesConnection`, `AnimeConnection`).
+  `JsonPropertyName`. Only many-to-many relations are `{ nodes: [...] }` connections
+  (`VideoConnection`, `SeriesConnection`, `AnimeConnection`); one-to-many relations are plain
+  lists (`Anime.themes`, `Theme.entries`, `Anime.resourcesV2`). The 2026 schema update renamed
+  `findAnimeByExternalSite` to `filterAnimeByExternalSite`, `animethemes` to `themes`,
+  `animethemeentries` to `entries`, `resources` to `resourcesV2`, and `Series.name` to
+  `Series.title.romaji`; the C# types keep the old `AnimeTheme`/`AnimeThemeEntry` names.
 - `Configuration/configPage.html`: legacy Jellyfin web config page (emby-* elements, `ApiClient`
   globals). This is still the supported mechanism on Jellyfin 12; keep that style.
 
@@ -126,11 +131,13 @@ clients that keep list order; `jellyfin-ordered-theme-playback.user.js` in the r
 
 ## API etiquette (AnimeThemes)
 
-- **90 requests per minute**; query depth ≤ 13; complexity ≤ 10 000 (their words: experimental).
-  Series expansion makes queries heavier, so keep batch sizes sane and verify worst cases (One
-  Piece, AniDB `69`) against the live API when changing query shape.
+- **90 requests per minute** (`X-RateLimit-*` headers, 429 + `Retry-After` when exceeded); query
+  depth ≤ 15; complexity ≤ 200 (their words: experimental and debatable). Series expansion makes
+  queries heavier, so keep batch sizes sane and verify worst cases (One Piece, AniDB `69`)
+  against the live API when changing query shape.
 - A **User-Agent is required** (403 without one). Use the product token set in
-  `PluginServiceRegistrator`.
+  `PluginServiceRegistrator`. UAs containing the substring `jellyfin` get 403 on top of that
+  (case-sensitive Cloudflare rule), which is why the token is spelled `jf-plugin-animethemes`.
 - The media CDNs (`v./a.animethemes.moe`) shed parallel load with **503 bursts**. Downloads are
   retried (Polly, honors `Retry-After`) and paced through a global `DownloadGate` (500 ms).
 

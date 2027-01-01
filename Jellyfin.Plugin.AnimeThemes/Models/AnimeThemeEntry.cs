@@ -6,7 +6,7 @@ namespace Jellyfin.Plugin.AnimeThemes.Models;
 /// An anime theme entry represents a version of an anime theme.
 ///
 /// For example, the ED theme of the Bakemonogatari anime has three anime theme entries to represent three versions.
-/// Subset of the <c>AnimeThemeEntry</c> GraphQL type.
+/// Subset of the <c>Entry</c> GraphQL type.
 /// </summary>
 /// <param name="Id">The primary key of the resource.</param>
 /// <param name="Version">The version number of the theme.</param>

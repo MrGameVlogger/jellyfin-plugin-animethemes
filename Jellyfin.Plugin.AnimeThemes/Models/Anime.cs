@@ -14,9 +14,9 @@ public record Anime(
     [property: JsonPropertyName("slug")] string Slug,
     [property: JsonPropertyName("year")] int? Year,
     [property: JsonPropertyName("format")] string? Format,
-    [property: JsonPropertyName("resources")]
-    ResourceConnection Resources,
-    [property: JsonPropertyName("animethemes")]
+    [property: JsonPropertyName("resourcesV2")]
+    Collection<Resource> Resources,
+    [property: JsonPropertyName("themes")]
     Collection<AnimeTheme> Themes,
     [property: JsonPropertyName("series")]
     SeriesConnection? Series)
@@ -31,6 +31,6 @@ public record Anime(
     /// Gets the AniDB ID of this anime if available in payload.
     /// </summary>
     [JsonIgnore]
-    public int? AniDbId => Resources?.Nodes?
+    public int? AniDbId => Resources?
         .FirstOrDefault(it => string.Equals(it.Site, Sites.ANIDB, System.StringComparison.OrdinalIgnoreCase))?.ExternalId;
 }

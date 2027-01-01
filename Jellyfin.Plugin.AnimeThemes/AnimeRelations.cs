@@ -113,7 +113,7 @@ public sealed class AnimeRelations
     /// <returns>The AniList id, or null when unknown.</returns>
     internal static int? GetAniListId(Anime anime)
     {
-        return anime.Resources?.Nodes?
+        return anime.Resources?
             .FirstOrDefault(it => string.Equals(it.Site, Sites.ANILIST, StringComparison.OrdinalIgnoreCase))?.ExternalId;
     }
 

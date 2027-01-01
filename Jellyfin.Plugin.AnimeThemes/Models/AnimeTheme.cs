@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Jellyfin.Plugin.AnimeThemes.Models;
 
 /// <summary>
-/// Represents an anime theme. Subset of the <c>AnimeTheme</c> GraphQL type.
+/// Represents an anime theme. Subset of the <c>Theme</c> GraphQL type.
 /// </summary>
 /// <param name="Id">The primary key of the resource.</param>
 /// <param name="Type">The type of the sequence [OP, ED, IN].</param>
@@ -19,5 +19,5 @@ public record AnimeTheme(
     int? Sequence,
     [property: JsonPropertyName("group")] ThemeGroup? Group,
     [property: JsonPropertyName("slug")] string? Slug,
-    [property: JsonPropertyName("animethemeentries")]
+    [property: JsonPropertyName("entries")]
     Collection<AnimeThemeEntry> Entries);
