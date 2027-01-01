@@ -170,6 +170,21 @@ public sealed class AnimeThemesApi : IDisposable
     private static readonly Regex WhitespacePattern = new(@"\s{2,}", RegexOptions.Compiled);
 
     /// <summary>
+    /// HTML markup in announcement content, stripped before logging.
+    /// </summary>
+    private static readonly Regex PlainTextPattern = new(@"<[^>]+>", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The first link target in announcement content, used when the markup carries no text.
+    /// </summary>
+    private static readonly Regex LinkPattern = new("href=\"([^\"]+)\"", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Image descriptions in announcement content, used when the markup carries no visible text.
+    /// </summary>
+    private static readonly Regex AltPattern = new("alt=\"([^\"]*)\"", RegexOptions.Compiled);
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="AnimeThemesApi"/> class.
     /// </summary>
     /// <param name="clientFactory">Client factory.</param>
@@ -314,7 +329,7 @@ public sealed class AnimeThemesApi : IDisposable
 
             using var document = await JsonDocument.ParseAsync(await result.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), cancellationToken: cancellationToken).ConfigureAwait(false);
             return document.RootElement.GetProperty("data").GetProperty("currentAnnouncements").EnumerateArray()
-                .Select(it => it.GetProperty("content").GetString())
+                .Select(it => ToPlainText(it.GetProperty("content").GetString()))
                 .Where(it => !string.IsNullOrWhiteSpace(it))
                 .Select(it => it!)
                 .ToList();
@@ -325,6 +340,34 @@ public sealed class AnimeThemesApi : IDisposable
             _logger.LogWarning(e, "Could not read AnimeThemes API announcements");
             return [];
         }
+    }
+
+    /// <summary>
+    /// Turns an announcement's HTML into a single log-friendly line, falling back to its first
+    /// link when the markup carries no text.
+    /// </summary>
+    /// <param name="content">The announcement content.</param>
+    /// <returns>The plain text, or null when there is nothing to log.</returns>
+    private static string? ToPlainText(string? content)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            return null;
+        }
+
+        var text = WhitespacePattern.Replace(PlainTextPattern.Replace(content, string.Empty), " ").Trim();
+        if (text.Length > 0)
+        {
+            return text;
+        }
+
+        var alts = AltPattern.Matches(content).Select(it => it.Groups[1].Value).Where(it => !string.IsNullOrWhiteSpace(it)).ToList();
+        if (alts.Count > 0)
+        {
+            return string.Join(" ", alts);
+        }
+
+        return LinkPattern.Match(content) is { Success: true } link ? link.Groups[1].Value : null;
     }
 
     /// <summary>
