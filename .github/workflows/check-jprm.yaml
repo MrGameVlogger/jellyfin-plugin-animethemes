@@ -78,18 +78,18 @@ jobs:
           fi
 
           # The bump PR edits publish.yaml, which GITHUB_TOKEN can never push.
-          # Without META_PLUGINS_BOT_TOKEN, fall back to a tracked drift issue
-          # instead of failing; a run that finds the pin current closes it again.
-          if [ -z "$BOT_TOKEN" ]; then
-            echo "META_PLUGINS_BOT_TOKEN not configured -- opening a drift issue instead of a bump PR"
+          # Any failure to open the PR, a missing or broken META_PLUGINS_BOT_TOKEN
+          # included, degrades to a tracked drift issue instead of a red run;
+          # a run that finds the pin current closes the issue again.
+          fallback_issue() {
             body="$(printf '%s\n' \
-              'GITHUB_TOKEN cannot push changes under `.github/workflows/`, so the `Check jprm pin` run cannot open its bump PR.' \
+              'The `Check jprm pin` run could not open its bump PR: `META_PLUGINS_BOT_TOKEN` is missing, expired, or lacks the permissions to push `.github/workflows/` changes (GITHUB_TOKEN can never do that).' \
               '' \
-              'Add the `META_PLUGINS_BOT_TOKEN` repository secret (fine-grained PAT scoped to this repo with Contents, Pull requests, Workflows and Issues: write) to restore automatic bump PRs.' \
+              'Add or fix the `META_PLUGINS_BOT_TOKEN` repository secret (fine-grained PAT scoped to this repo with Contents, Pull requests, Workflows and Issues: write) to restore automatic bump PRs.' \
               '' \
               "The \`jprm\` pip pin in \`publish.yaml\` is \`$pin\`; PyPI has \`$latest\`." \
               '' \
-              'Bump the pin in `publish.yaml` (or rerun this workflow after adding the secret).')"
+              'Bump the pin in `publish.yaml` (or rerun this workflow after fixing the secret).')"
             drift_issue="$(gh issue list --state open --json number,title --jq '[.[] | select(.title == "chore: jprm pin drift")][0].number // empty')"
             if [ -n "$drift_issue" ]; then
               echo "drift issue #$drift_issue already open -- refreshing its body"
@@ -97,6 +97,11 @@ jobs:
             else
               gh issue create --title "chore: jprm pin drift" --body "$body" --label dependencies
             fi
+          }
+
+          if [ -z "$BOT_TOKEN" ]; then
+            echo "META_PLUGINS_BOT_TOKEN not configured -- opening a drift issue instead of a bump PR"
+            fallback_issue
             exit 0
           fi
 
@@ -107,13 +112,17 @@ jobs:
           sed -i "s/jprm==${pin//./\\.}/jprm==${latest}/" .github/workflows/publish.yaml
           git add .github/workflows/publish.yaml
           git commit -m "chore(deps): bump jprm to ${latest}"
-          git push --force -u origin "$branch"
+          if ! git push --force -u origin "$branch"; then
+            echo "::warning::bump branch push failed -- opening a drift issue instead"
+            fallback_issue
+            exit 0
+          fi
           open="$(gh pr list --head "$branch" --state open --json number --jq 'length')"
           if [ "$open" != "0" ]; then
             echo "PR for ${branch} already open"
             exit 0
           fi
-          gh pr create --base "${{ github.event.repository.default_branch }}" --head "$branch" \
+          if ! gh pr create --base "${{ github.event.repository.default_branch }}" --head "$branch" \
             --title "chore(deps): bump jprm to ${latest}" \
             --body "$(printf '%s\n' \
               '## Summary' \
@@ -128,4 +137,8 @@ jobs:
               '## Notes' \
               '' \
               "- \`${latest}\` was verified to exist on PyPI by the run that opened this PR.")" \
-            --label dependencies
+            --label dependencies; then
+            echo "::warning::bump PR creation failed -- opening a drift issue instead"
+            fallback_issue
+            exit 0
+          fi

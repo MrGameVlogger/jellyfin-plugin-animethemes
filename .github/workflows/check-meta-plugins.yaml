@@ -131,16 +131,16 @@ jobs:
           files="$(git diff --name-status "${pin}" "${master}")"
           short="$(printf '%.7s' "${master}")"
 
-          # The bump PR changes .github/workflows/ files, which GITHUB_TOKEN can
-          # never push. Without META_PLUGINS_BOT_TOKEN, fall back to a tracked
-          # drift issue instead of failing; a run that finds the pin current
-          # closes it again.
-          if [ -z "${BOT_TOKEN}" ]; then
-            echo "META_PLUGINS_BOT_TOKEN not configured -- opening a drift issue instead of a bump PR"
+          # GITHUB_TOKEN can never push .github/workflows/ changes, so the bump
+          # PR rides on META_PLUGINS_BOT_TOKEN. Any failure to open the PR, a
+          # missing or broken secret included, degrades to a tracked drift issue
+          # instead of a red run; a run that finds the pin current closes the
+          # issue again.
+          fallback_issue() {
             body="$(printf '%s\n' \
-              'GITHUB_TOKEN cannot push changes under `.github/workflows/`, so the `Check meta-plugins pin` run cannot open its bump PR.' \
+              'The `Check meta-plugins pin` run could not open its bump PR: `META_PLUGINS_BOT_TOKEN` is missing, expired, or lacks the permissions to push `.github/workflows/` changes (GITHUB_TOKEN can never do that).' \
               '' \
-              'Add the `META_PLUGINS_BOT_TOKEN` repository secret (fine-grained PAT scoped to this repo with Contents, Pull requests, Workflows and Issues: write) to restore automatic bump PRs.' \
+              'Add or fix the `META_PLUGINS_BOT_TOKEN` repository secret (fine-grained PAT scoped to this repo with Contents, Pull requests, Workflows and Issues: write) to restore automatic bump PRs.' \
               '' \
               "Pinned: \`${pin}\`; upstream \`master\`: \`${master}\`." \
               '' \
@@ -156,7 +156,7 @@ jobs:
               "${files}" \
               '```' \
               '' \
-              'Bump the pin in the workflows that carry it (or rerun this workflow after adding the secret).')"
+              'Bump the pin in the workflows that carry it (or rerun this workflow after fixing the secret).')"
             drift_issue="$(gh issue list --state open --json number,title --jq '[.[] | select(.title == "chore: meta-plugins pin drift")][0].number // empty')"
             if [ -n "${drift_issue}" ]; then
               echo "drift issue #${drift_issue} already open -- refreshing its body"
@@ -164,6 +164,11 @@ jobs:
             else
               gh issue create --title "chore: meta-plugins pin drift" --body "${body}" --label dependencies
             fi
+          }
+
+          if [ -z "${BOT_TOKEN}" ]; then
+            echo "META_PLUGINS_BOT_TOKEN not configured -- opening a drift issue instead of a bump PR"
+            fallback_issue
             exit 0
           fi
 
@@ -175,7 +180,11 @@ jobs:
           printf '%s\n' "${pin_files}" | xargs sed -i "s/${pin}/${master}/g"
           printf '%s\n' "${pin_files}" | xargs git add
           git commit -m "chore(deps): bump jellyfin-meta-plugins reusable workflows to ${short}"
-          git push --force -u origin "${branch}"
+          if ! git push --force -u origin "${branch}"; then
+            echo "::warning::bump branch push failed -- opening a drift issue instead"
+            fallback_issue
+            exit 0
+          fi
 
           body="$(printf '%s\n' \
             '## Summary' \
@@ -209,7 +218,11 @@ jobs:
             gh pr edit "$(gh pr list --head "${branch}" --state open --json number --jq '.[0].number')" --body "${body}"
             exit 0
           fi
-          gh pr create --base "${{ github.event.repository.default_branch }}" --head "${branch}" \
+          if ! gh pr create --base "${{ github.event.repository.default_branch }}" --head "${branch}" \
             --title "chore(deps): bump jellyfin-meta-plugins reusable workflows to ${short}" \
             --body "${body}" \
-            --label dependencies
+            --label dependencies; then
+            echo "::warning::bump PR creation failed -- opening a drift issue instead"
+            fallback_issue
+            exit 0
+          fi
