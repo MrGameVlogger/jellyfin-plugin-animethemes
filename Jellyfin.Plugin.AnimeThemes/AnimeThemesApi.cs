@@ -57,6 +57,9 @@ public sealed class AnimeThemesApi : IDisposable
             title {
                 romaji
             }
+            synonyms {
+                text
+            }
             resourcesV2 {
                 site
                 externalId
@@ -66,6 +69,11 @@ public sealed class AnimeThemesApi : IDisposable
                 type
                 sequence
                 slug
+                song {
+                    title {
+                        romaji
+                    }
+                }
                 group {
                     name
                 }
@@ -75,6 +83,7 @@ public sealed class AnimeThemesApi : IDisposable
                     episodes
                     nsfw
                     spoiler
+                    favoritesCount
                     videos {
                         nodes {
                             id
@@ -84,6 +93,10 @@ public sealed class AnimeThemesApi : IDisposable
                             source
                             overlap
                             nc
+                            resolution
+                            uncen
+                            subbed
+                            lyrics
                             link
                             audio {
                                 id
@@ -241,7 +254,7 @@ public sealed class AnimeThemesApi : IDisposable
             return false;
         }
 
-        if (!TitlesMatch(root.Title?.Romaji, sibling.Title?.Romaji))
+        if (!TitlesMatchAny(root, sibling))
         {
             return false;
         }
@@ -251,6 +264,39 @@ public sealed class AnimeThemesApi : IDisposable
         return root.Year is not int ry
             || sibling.Year is not int sy
             || Math.Abs(sy - ry) <= MaxSeasonYearGap;
+    }
+
+    /// <summary>
+    /// Whether any name of the root matches any name of the sibling under the title rules.
+    /// Alternate titles count, so a synonym can bridge a localized or abbreviated name.
+    /// </summary>
+    /// <param name="root">The matched anime.</param>
+    /// <param name="sibling">A candidate from the same series.</param>
+    /// <returns>Whether any name pair matches.</returns>
+    private static bool TitlesMatchAny(Anime root, Anime sibling)
+    {
+        return NamesOf(root).Any(rootName => NamesOf(sibling).Any(siblingName => TitlesMatch(rootName, siblingName)));
+    }
+
+    /// <summary>
+    /// The names an anime goes by: its romaji title plus its synonyms.
+    /// </summary>
+    /// <param name="anime">The anime to read.</param>
+    /// <returns>The non-empty names.</returns>
+    private static IEnumerable<string> NamesOf(Anime anime)
+    {
+        if (!string.IsNullOrWhiteSpace(anime.Title?.Romaji))
+        {
+            yield return anime.Title.Romaji;
+        }
+
+        foreach (var synonym in anime.Synonyms ?? [])
+        {
+            if (!string.IsNullOrWhiteSpace(synonym.Text))
+            {
+                yield return synonym.Text;
+            }
+        }
     }
 
     /// <summary>

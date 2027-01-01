@@ -45,11 +45,12 @@ public class AnimeThemesDownloader : IDisposable
 
     /// <summary>
     /// Matches a theme file name and captures the part that identifies the theme regardless of its
-    /// ordering prefix or extra suffix: the source name, the processing marker and the upstream
-    /// size.
+    /// ordering prefix, name or extra suffix: the processing marker and the upstream size. The
+    /// name is deliberately not part of the identity, so a name derivation change (e.g. to song
+    /// titles) renames existing files into place instead of re-downloading them.
     /// </summary>
     private static readonly Regex ThemeIdentityPattern = new(
-        @"^(?:\d+-\d+_)?(?<identity>.+?)(?:-other)?\.(?:mp3|webm)$",
+        @"^(?:\d+-\d+_)?.+?(?<identity>__(?:n|\d+)__\d+)(?:-other)?\.(?:mp3|webm)$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>
@@ -361,10 +362,10 @@ public class AnimeThemesDownloader : IDisposable
             if (isAudio)
             {
                 var audio = theme.Audio;
-                var name = audio is null ? null : Path.GetFileName(audio.Filename);
+                var name = audio is null ? null : ThemeName(theme, audio.Filename);
                 if (audio is null || string.IsNullOrEmpty(name))
                 {
-                    _logger.LogWarning("Skipping theme {Theme}: API response contained no usable audio file name", theme.Theme.Id);
+                    _logger.LogWarning("Skipping theme {Theme}: API response contained no usable theme name", theme.Theme.Id);
                     continue;
                 }
 
@@ -375,10 +376,10 @@ public class AnimeThemesDownloader : IDisposable
             }
             else
             {
-                var name = Path.GetFileName(theme.Video.Filename);
+                var name = ThemeName(theme, theme.Video.Filename);
                 if (string.IsNullOrEmpty(name))
                 {
-                    _logger.LogWarning("Skipping theme {Theme}: API response contained no usable video file name", theme.Theme.Id);
+                    _logger.LogWarning("Skipping theme {Theme}: API response contained no usable theme name", theme.Theme.Id);
                     continue;
                 }
 
@@ -413,6 +414,31 @@ public class AnimeThemesDownloader : IDisposable
         ThemeType.ED => 2,
         _ => 1,
     };
+
+    /// <summary>
+    /// The name component of a theme file: the song title when the API provides one, so theme
+    /// media is recognizable, and the source file name otherwise.
+    /// </summary>
+    /// <param name="theme">The theme to name.</param>
+    /// <param name="fallbackFilename">The source file name to fall back to.</param>
+    /// <returns>A file name-safe name component.</returns>
+    private static string ThemeName(FlattenedTheme theme, string fallbackFilename)
+    {
+        var song = theme.Theme.Song?.Title?.Romaji;
+        return string.IsNullOrWhiteSpace(song) ? Path.GetFileName(fallbackFilename) : SanitizeFileName(song);
+    }
+
+    /// <summary>
+    /// Strips characters a file name cannot carry and trims trailing dots, so a song title is
+    /// safe to use as a name component on every supported file system.
+    /// </summary>
+    /// <param name="name">The raw name.</param>
+    /// <returns>The sanitized name.</returns>
+    private static string SanitizeFileName(string name)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        return new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
+    }
 
     /// <summary>
     /// Combines a root path with a relative path. The relative part must not be rooted,
@@ -507,7 +533,8 @@ public class AnimeThemesDownloader : IDisposable
     /// <summary>
     /// Renames a theme file that carries another version of this theme's ordering prefix (or none)
     /// into place, so renumbering and upgrading never re-download unchanged files. Themes are
-    /// identified by everything but the prefix, so only the same theme's file is ever renamed.
+    /// identified by their processing marker and upstream size, so only the same theme's file is
+    /// ever renamed, and a name derivation change migrates just as cheaply.
     /// </summary>
     /// <param name="item">The item the theme belongs to.</param>
     /// <param name="relativePath">The wanted file path, relative to the item folder.</param>
@@ -774,6 +801,11 @@ public class AnimeThemesDownloader : IDisposable
                 return false;
             })
             .OrderBy(Rate)
+
+            // Resolution and popularity break score ties: the sharper and more loved encode
+            // wins when the penalties are equal.
+            .ThenByDescending(it => it.Video.Resolution ?? 0)
+            .ThenByDescending(it => it.Entry.FavoritesCount)
             .Where(it => !settings.IgnoreOverlapping || it.Video.Overlap is null or OverlapType.None)
             .Where(it => !settings.IgnoreThemesWithCredits || it.Video.Creditless)
             .Where(it => !settings.IgnoreEDs || it.Theme.Type != ThemeType.ED)
@@ -828,6 +860,23 @@ public class AnimeThemesDownloader : IDisposable
         if (!theme.Video.Creditless)
         {
             score += 10;
+        }
+
+        // Prefer clean encodes: censored, subtitled and lyric-video variants are the worse
+        // pick at otherwise equal quality.
+        if (!theme.Video.Uncen)
+        {
+            score += 8;
+        }
+
+        if (theme.Video.Subbed)
+        {
+            score += 6;
+        }
+
+        if (theme.Video.Lyrics)
+        {
+            score += 6;
         }
 
         // Small penalty per later version of a theme: they are additional cuts, not improved

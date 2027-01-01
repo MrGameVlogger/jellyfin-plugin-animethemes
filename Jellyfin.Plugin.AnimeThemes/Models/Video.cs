@@ -16,6 +16,10 @@ namespace Jellyfin.Plugin.AnimeThemes.Models;
 /// <param name="Overlap">The degree to which the sequence and episode content overlap [None, Transition, Over].</param>
 /// <param name="Link">The URL to stream the file from storage.</param>
 /// <param name="Creditless">Whether the video is creditless.</param>
+/// <param name="Resolution">The vertical resolution of the video, if known.</param>
+/// <param name="Uncen">Whether the video is uncensored.</param>
+/// <param name="Subbed">Whether the video has burned-in subtitles.</param>
+/// <param name="Lyrics">Whether the video displays the song lyrics.</param>
 /// <param name="Audio">Audio for the video, if present in the payload.</param>
 public record Video(
     [property: JsonPropertyName("id")] int Id,
@@ -29,4 +33,9 @@ public record Video(
     OverlapType? Overlap,
     [property: JsonPropertyName("link")] string Link,
     [property: JsonPropertyName("nc")] bool Creditless,
+    [property: JsonPropertyName("resolution")]
+    int? Resolution,
+    [property: JsonPropertyName("uncen")] bool Uncen,
+    [property: JsonPropertyName("subbed")] bool Subbed,
+    [property: JsonPropertyName("lyrics")] bool Lyrics,
     [property: JsonPropertyName("audio")] Audio? Audio);
