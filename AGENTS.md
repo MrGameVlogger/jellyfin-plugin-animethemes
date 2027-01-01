@@ -215,7 +215,9 @@ against PyPI and opens a bump PR when it falls behind.
 
 - **Everything lands through a pull request.** `main` is ruleset-protected ("Protect main": no
   force-push or deletion, PR required, admins may bypass). Fixes, releases and automation all
-  follow this; merge your own PRs once CI is green.
+  follow this; merge your own PRs once CI is green. **Squash-merge** PRs so each change is one
+  commit titled `title (#N)`, matching the existing history; merge commits leave the branch commit
+  plus a near-duplicate merge commit in the log.
 - Version is `major.minor.patch.0`, set in **both** `Directory.Build.props` (3 fields) and
   `build.yaml` (`version:`). The git tag equals the version exactly (`7.3.1.0`).
 - Keep `targetAbi: "12.0.0.0"`. It is the minimum server version, not the current one.
