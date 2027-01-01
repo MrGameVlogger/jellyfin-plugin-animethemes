@@ -1,28 +1,29 @@
-name: '🔍 Check meta-plugins pin'
+name: "🔍 Check meta-plugins pin"
 
 on:
   schedule:
-    - cron: '45 2 * * 1'
+    - cron: "45 2 * * 1"
   workflow_dispatch:
   pull_request:
     paths:
-      - '.github/workflows/build.yaml'
-      - '.github/workflows/test.yaml'
-      - '.github/workflows/scan-codeql.yaml'
-      - '.github/workflows/sync-labels.yaml'
-      - '.github/workflows/check-meta-plugins.yaml'
+      - ".github/workflows/build.yaml"
+      - ".github/workflows/test.yaml"
+      - ".github/workflows/scan-codeql.yaml"
+      - ".github/workflows/sync-labels.yaml"
+      - ".github/workflows/check-meta-plugins.yaml"
   push:
-    branches: [ main ]
+    branches: [main]
     paths:
-      - '.github/workflows/build.yaml'
-      - '.github/workflows/test.yaml'
-      - '.github/workflows/scan-codeql.yaml'
-      - '.github/workflows/sync-labels.yaml'
-      - '.github/workflows/check-meta-plugins.yaml'
+      - ".github/workflows/build.yaml"
+      - ".github/workflows/test.yaml"
+      - ".github/workflows/scan-codeql.yaml"
+      - ".github/workflows/sync-labels.yaml"
+      - ".github/workflows/check-meta-plugins.yaml"
 
 permissions:
   contents: write
   pull-requests: write
+  issues: write
 
 jobs:
   check:
@@ -32,6 +33,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # GITHUB_TOKEN can never push changes under .github/workflows/, so the
+          # bump branch rides on META_PLUGINS_BOT_TOKEN (fine-grained PAT with the
+          # Workflows: write permission) when configured.
+          token: ${{ secrets.META_PLUGINS_BOT_TOKEN || github.token }}
 
       # Dependabot does not track branch-SHA pins, so without this workflow the
       # jellyfin-meta-plugins pin drifts silently. Every run reports the upstream
@@ -40,7 +46,8 @@ jobs:
       # reusable workflows this repo calls be affected.
       - name: Check the meta-plugins pin
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.META_PLUGINS_BOT_TOKEN || github.token }}
+          BOT_TOKEN: ${{ secrets.META_PLUGINS_BOT_TOKEN }}
         run: |
           set -euo pipefail
 
@@ -76,6 +83,10 @@ jobs:
           if [ "${pin}" = "${master}" ]; then
             echo "meta-plugins pin ${pin} is current"
             echo "Pin is current." >> "${GITHUB_STEP_SUMMARY}"
+            drift_issue="$(gh issue list --state open --json number,title --jq '[.[] | select(.title == "chore: meta-plugins pin drift")][0].number // empty')"
+            if [ -n "${drift_issue}" ]; then
+              gh issue close "${drift_issue}" --comment "Pin is current again (\`${master}\`); closing."
+            fi
             exit 0
           fi
 
@@ -119,6 +130,43 @@ jobs:
           commits="$(git log --format='%h %s' "${pin}..${master}")"
           files="$(git diff --name-status "${pin}" "${master}")"
           short="$(printf '%.7s' "${master}")"
+
+          # The bump PR changes .github/workflows/ files, which GITHUB_TOKEN can
+          # never push. Without META_PLUGINS_BOT_TOKEN, fall back to a tracked
+          # drift issue instead of failing; a run that finds the pin current
+          # closes it again.
+          if [ -z "${BOT_TOKEN}" ]; then
+            echo "META_PLUGINS_BOT_TOKEN not configured -- opening a drift issue instead of a bump PR"
+            body="$(printf '%s\n' \
+              'GITHUB_TOKEN cannot push changes under `.github/workflows/`, so the `Check meta-plugins pin` run cannot open its bump PR.' \
+              '' \
+              'Add the `META_PLUGINS_BOT_TOKEN` repository secret (fine-grained PAT scoped to this repo with Contents, Pull requests, Workflows and Issues: write) to restore automatic bump PRs.' \
+              '' \
+              "Pinned: \`${pin}\`; upstream \`master\`: \`${master}\`." \
+              '' \
+              "Commits since the pin (${behind}):" \
+              '' \
+              '```' \
+              "${commits}" \
+              '```' \
+              '' \
+              'Changed files:' \
+              '' \
+              '```' \
+              "${files}" \
+              '```' \
+              '' \
+              'Bump the pin in the workflows that carry it (or rerun this workflow after adding the secret).')"
+            drift_issue="$(gh issue list --state open --json number,title --jq '[.[] | select(.title == "chore: meta-plugins pin drift")][0].number // empty')"
+            if [ -n "${drift_issue}" ]; then
+              echo "drift issue #${drift_issue} already open -- refreshing its body"
+              gh issue edit "${drift_issue}" --body "${body}"
+            else
+              gh issue create --title "chore: meta-plugins pin drift" --body "${body}" --label dependencies
+            fi
+            exit 0
+          fi
+
           branch="chore/meta-plugins-${short}"
 
           git config user.name "github-actions[bot]"
