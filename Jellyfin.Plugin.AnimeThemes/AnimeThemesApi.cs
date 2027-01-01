@@ -239,18 +239,15 @@ public sealed class AnimeThemesApi : IDisposable
         var byId = new Dictionary<(string Site, int Id), List<Anime>>();
         foreach (var anime in found)
         {
-            foreach (var resource in anime.Resources ?? [])
+            var keys = (anime.Resources ?? [])
+                .Select(it => (Site: it.Site?.ToUpperInvariant(), Id: it.ExternalId))
+                .Where(it => it.Site is not null && it.Id is not null)
+                .Select(it => (it.Site!, it.Id!.Value))
+                .Where(requested.ContainsKey)
+                .Select(it => requested[it]);
+
+            foreach (var key in keys)
             {
-                if (resource.ExternalId is not int externalId || string.IsNullOrEmpty(resource.Site))
-                {
-                    continue;
-                }
-
-                if (!requested.TryGetValue((resource.Site.ToUpperInvariant(), externalId), out var key))
-                {
-                    continue;
-                }
-
                 if (!byId.TryGetValue(key, out var list))
                 {
                     list = [];
@@ -499,18 +496,10 @@ public sealed class AnimeThemesApi : IDisposable
     /// <returns>The non-empty names.</returns>
     private static IEnumerable<string> NamesOf(Anime anime)
     {
-        if (!string.IsNullOrWhiteSpace(anime.Title?.Romaji))
-        {
-            yield return anime.Title.Romaji;
-        }
-
-        foreach (var synonym in anime.Synonyms ?? [])
-        {
-            if (!string.IsNullOrWhiteSpace(synonym.Text))
-            {
-                yield return synonym.Text;
-            }
-        }
+        return new[] { anime.Title?.Romaji }
+            .Concat((anime.Synonyms ?? []).Select(it => it.Text))
+            .Where(it => !string.IsNullOrWhiteSpace(it))
+            .Select(it => it!);
     }
 
     /// <summary>
