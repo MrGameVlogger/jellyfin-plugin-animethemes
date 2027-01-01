@@ -2,11 +2,19 @@
     {
         "guid": "086022b5-29fb-4f89-a298-3d595492a5ed",
         "name": "AnimeThemes",
-        "description": "Plugin for Jellyfin that fetches anime themes (OPs and EDs) from animethemes.moe.\n**Since the AniDB ID is used to find the matching themes, you'll need to install the AniDB plugin.**\n",
+        "description": "Plugin for Jellyfin that fetches anime themes (OPs and EDs) from animethemes.moe.\nThemes are matched by each series' AniDB, AniList or MAL ID; the optional \"Match by title\" setting finds themes for items without one.\n",
         "overview": "Plugin for Jellyfin that fetches anime themes (OPs and EDs) from animethemes.moe",
         "owner": "MrGameVlogger",
         "category": "Metadata",
         "versions": [
+            {
+                "version": "7.5.1.0",
+                "changelog": "- fix: the plugin catalog description no longer claims the AniDB plugin is required. Themes match by AniDB, AniList or MAL ID, with optional title matching\n- chore: code cleanup behind the title matching (no behavior change)",
+                "targetAbi": "12.0.0.0",
+                "sourceUrl": "https://github.com/MrGameVlogger/jellyfin-plugin-animethemes/releases/download/7.5.1.0/animethemes_7.5.1.0.zip",
+                "checksum": "689604d2e5d8ad03fd0b638966ab9401",
+                "timestamp": "2027-01-01T03:12:29Z"
+            },
             {
                 "version": "7.5.0.0",
                 "changelog": "- feat: the AniDB plugin is now optional. AniList and MAL provider ids work too, and a new opt-in \"Match by title\" setting finds themes for items with no provider id at all\n- feat: new \"Random theme\" fetch type. Picks pseudo-randomly but stays stable per show, so scheduled runs never re-download\n- feat: themes are ordered by premiere season within a year, and API announcements (e.g. maintenance) now appear in the run log with their link",
