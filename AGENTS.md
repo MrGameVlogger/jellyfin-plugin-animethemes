@@ -11,6 +11,9 @@ dotnet build Jellyfin.Plugin.AnimeThemes.sln -c Release     # 0 warnings: TreatW
 dotnet format Jellyfin.Plugin.AnimeThemes.sln --verify-no-changes
 ```
 
+- Formatting: `prettier --write .` (Prettier defaults; the agent harness runs it on save). Keep
+  files prettier-clean instead of working around the formatter. `manifest.json` is excluded in
+  `.prettierignore` because jprm owns its layout.
 - Requires the **.NET 10 SDK** (`net10.0`). On macOS it may live in `~/.dotnet` and not be on `PATH`.
 - There is **no unit test suite** (`test.yaml` only builds). Verify behavior against the live
   AnimeThemes GraphQL API (`https://graphql.animethemes.moe/`, POST to `/`) with a scratch console
@@ -196,7 +199,7 @@ against PyPI and opens a bump PR when it falls behind.
 - Keep `targetAbi: "12.0.0.0"`. It is the minimum server version, not the current one.
 - `build.yaml` `changelog:` becomes the manifest entry text at release time.
 - Release by merging the version-bump PR, then running `gh release create <version> --target main
-  --title <version> --notes '...'`. The publish workflow does the rest and opens a PR with the
+--title <version> --notes '...'`. The publish workflow does the rest and opens a PR with the
   `manifest.json` update. Merge it too. Never re-cut a published version; ship a patch bump.
 - jprm gotchas when dry-running locally: run **from the repo root** (it finds `build.yaml`
   there), `python -m jprm plugin build . --dotnet-framework net10.0 --output <existing dir>`,

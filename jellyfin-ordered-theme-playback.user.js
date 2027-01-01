@@ -30,22 +30,22 @@
  * if you do not want the script active on other sites.
  */
 
-'use strict';
+"use strict";
 
 function withoutRandomSort(url) {
-    if (typeof url !== 'string' || !url.includes('/ThemeMedia')) {
+    if (typeof url !== "string" || !url.includes("/ThemeMedia")) {
         return url;
     }
 
     // Drop ?sortBy=… or &sortBy=…; the server then falls back to name order.
-    return url.replace(/[?&]sortBy=[^&]*/, (match) => (match.startsWith('?') ? '?' : '&'));
+    return url.replace(/[?&]sortBy=[^&]*/, (match) => (match.startsWith("?") ? "?" : "&"));
 }
 
 const nativeFetch = window.fetch;
 window.fetch = (input, init) => {
-    if (typeof input === 'string') {
+    if (typeof input === "string") {
         input = withoutRandomSort(input);
-    } else if (input instanceof Request && input.method === 'GET' && input.url.includes('/ThemeMedia')) {
+    } else if (input instanceof Request && input.method === "GET" && input.url.includes("/ThemeMedia")) {
         // Requests are one-shot only if they carry a body; theme requests are GETs.
         input = new Request(withoutRandomSort(input.url), input);
     }
