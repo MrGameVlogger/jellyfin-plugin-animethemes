@@ -13,6 +13,7 @@ namespace Jellyfin.Plugin.AnimeThemes.Models;
 /// <param name="Episodes">The episodes that the theme is used for.</param>
 /// <param name="Nsfw">Whether not safe for work content is included.</param>
 /// <param name="Spoiler">Whether content is included that may spoil the viewer.</param>
+/// <param name="FavoritesCount">How many users favorited this entry.</param>
 /// <param name="Videos">Videos for the entry.</param>
 public record AnimeThemeEntry(
     [property: JsonPropertyName("id")] int Id,
@@ -23,4 +24,6 @@ public record AnimeThemeEntry(
     [property: JsonPropertyName("nsfw")] bool Nsfw,
     [property: JsonPropertyName("spoiler")]
     bool Spoiler,
+    [property: JsonPropertyName("favoritesCount")]
+    int FavoritesCount,
     [property: JsonPropertyName("videos")] VideoConnection Videos);

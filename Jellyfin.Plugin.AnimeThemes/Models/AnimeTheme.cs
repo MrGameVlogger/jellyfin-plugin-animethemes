@@ -11,6 +11,7 @@ namespace Jellyfin.Plugin.AnimeThemes.Models;
 /// <param name="Sequence">The numeric ordering of the theme.</param>
 /// <param name="Group">Used to distinguish sequence belongs to dubs, rebroadcasts, etc.</param>
 /// <param name="Slug">The URL slug &amp; route key of the resource.</param>
+/// <param name="Song">The song this theme is cut from.</param>
 /// <param name="Entries">Entries of the theme.</param>
 public record AnimeTheme(
     [property: JsonPropertyName("id")] int Id,
@@ -19,5 +20,6 @@ public record AnimeTheme(
     int? Sequence,
     [property: JsonPropertyName("group")] ThemeGroup? Group,
     [property: JsonPropertyName("slug")] string? Slug,
+    [property: JsonPropertyName("song")] Song? Song,
     [property: JsonPropertyName("entries")]
     Collection<AnimeThemeEntry> Entries);

@@ -11,6 +11,8 @@ namespace Jellyfin.Plugin.AnimeThemes.Models;
 public record Anime(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("title")] AnimeTitle Title,
+    [property: JsonPropertyName("synonyms")]
+    Collection<Synonym>? Synonyms,
     [property: JsonPropertyName("slug")] string Slug,
     [property: JsonPropertyName("year")] int? Year,
     [property: JsonPropertyName("format")] string? Format,

@@ -20,6 +20,16 @@ dotnet format Jellyfin.Plugin.AnimeThemes.sln --verify-no-changes
   app that references the plugin project. Useful probes: introspect `__type(name: "...")` for schema
   details; call `filterAnimeByExternalSite` with real AniDB ids (for example `69` = One Piece, a
   worst-case franchise) and assert deserialization, series expansion and `size` binding.
+- **End-to-end check**: run a native Jellyfin server (macOS build under
+  `repo.jellyfin.org/files/server/macos/latest-stable/arm64/`) with isolated `-d/-c/-C/-l` dirs.
+  Jellyfin 12 loads plugins from **`<data>/plugins/<Name>/`** and the folder **must contain
+  `meta.json`** (from the release zip); a bare DLL is silently ignored. First run:
+  `POST /Startup/User` then `POST /Startup/Complete`; authenticate with
+  `Authorization: MediaBrowser Token="…"`. The AniDB plugin is not needed for testing: patch the
+  series with `POST /Items/{id}` body `{"Name": …, "ProviderIds": {"AniDB": "69"}}`, trigger
+  `POST /ScheduledTasks/Running/{id}` for `Search For Anime Themes`, and expect
+  `theme-music/*.mp3` beside the series folder. Jellyfin 12 ships Polly itself and the plugin
+  binds the server's copies at runtime, so the zip carries only the DLL and `meta.json`.
 - **Before pushing**: build and `dotnet format` clean, then let CodeQL run on the push and confirm
   **0 open code-scanning alerts** (GitHub MCP tools can list them from the session).
   `cs/catch-of-all-exceptions` has reappeared after refactorings before, so re-check after any
@@ -73,7 +83,10 @@ Other pieces:
   lists (`Anime.themes`, `Theme.entries`, `Anime.resourcesV2`). The 2026 schema update renamed
   `findAnimeByExternalSite` to `filterAnimeByExternalSite`, `animethemes` to `themes`,
   `animethemeentries` to `entries`, `resources` to `resourcesV2`, and `Series.name` to
-  `Series.title.romaji`; the C# types keep the old `AnimeTheme`/`AnimeThemeEntry` names.
+  `Series.title.romaji`; the C# types keep the old `AnimeTheme`/`AnimeThemeEntry` names. Later
+  additions in use: `Video.resolution`/`uncen`/`subbed`/`lyrics` (encode scoring),
+  `Theme.song.title.romaji` (file naming), `Anime.synonyms` (`IsSameShow` matching) and
+  `Entry.favoritesCount` (ordering tie-break).
 - `Configuration/configPage.html`: legacy Jellyfin web config page (emby-* elements, `ApiClient`
   globals). This is still the supported mechanism on Jellyfin 12; keep that style.
 
@@ -100,6 +113,8 @@ Other pieces:
   `1-` for insert songs, `2-` for endings), numbered in (year, sequence, version, name) order.
   Numbers are unique within the pool. Never reuse the per-anime `sequence` (multi-season pools
   produced duplicate `0-01`s and `0-00` for null sequences)
+- `name` is the song title (`Theme.song.title.romaji`, sanitized) when the API provides one, and
+  the source file name otherwise
 - `marker` is `n` (loudnorm mode) or volume×100
 - `size` is the upstream byte size, so a changed file is a _new_ file (auto-refresh)
 - `-other` is the extra-file suffix so Sonarr/Radarr skip theme media in disk scans (their
@@ -110,8 +125,9 @@ Other pieces:
 Existence of the wanted name means "current". `CleanDirectory` deletes only names matching
 `PluginThemeFilePattern` (`^.+__(?:n|\d+)(?:__\d+)?(?:-other)?(?:\.tmp)?\.(?:mp3|webm)$`), and
 hand-made files are never touched. **Any naming change must update the regex, `MigrateLegacyName`
-(rename-based migration, identity is name, marker and size, with the `\d+-\d+_` prefix and the
-`-other` suffix stripped), and `PluginThemeFilePattern` together**, or upgrades will re-download or
+(rename-based migration; identity is marker and size only, with the `\d+-\d+_` prefix and the
+`-other` suffix stripped — the name is deliberately not part of it, so name-derivation changes
+migrate by rename), and `PluginThemeFilePattern` together**, or upgrades will re-download or
 mis-attribute files. ffmpeg writes to a `*.tmp.*` name and is `File.Move`d into place on success
 only. A partial file must never count as valid.
 
