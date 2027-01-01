@@ -8,6 +8,14 @@
         "category": "Metadata",
         "versions": [
             {
+                "version": "7.5.0.0",
+                "changelog": "- feat: the AniDB plugin is now optional. AniList and MAL provider ids work too, and a new opt-in \"Match by title\" setting finds themes for items with no provider id at all\n- feat: new \"Random theme\" fetch type. Picks pseudo-randomly but stays stable per show, so scheduled runs never re-download\n- feat: themes are ordered by premiere season within a year, and API announcements (e.g. maintenance) now appear in the run log with their link",
+                "targetAbi": "12.0.0.0",
+                "sourceUrl": "https://github.com/MrGameVlogger/jellyfin-plugin-animethemes/releases/download/7.5.0.0/animethemes_7.5.0.0.zip",
+                "checksum": "d8bbdaf9cfb23e421f112f1f4dcc1fd8",
+                "timestamp": "2027-01-01T02:52:05Z"
+            },
+            {
                 "version": "7.4.0.0",
                 "changelog": "- feat: theme files are named after their song titles (e.g. `0-01_One Day__50__\u2026-other.mp3`); existing theme files are renamed in place on the next run, not re-downloaded\n- feat: smarter encode picking. Censored, subtitled and lyric-video variants are penalized; higher-resolution and more popular encodes win ties\n- feat: alternate titles (synonyms) help match a show's seasons",
                 "targetAbi": "12.0.0.0",
