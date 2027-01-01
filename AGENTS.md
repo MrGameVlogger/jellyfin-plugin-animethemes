@@ -33,18 +33,18 @@ Single project (`Jellyfin.Plugin.AnimeThemes`), no test project. Execution flow:
    (`GetApplicableItems`), then `Series` and `Movie` items are queried (`InternalItemsQuery`,
    `IsVirtualItem = false`, `Recursive = true`, scoped to the matched libraries).
 3. Items are chunked (50) into `AnimeThemesDownloader.ResolveItems`:
-   - collects the item's AniDB provider id (`TryGetProviderId("AniDB", …)`, **case-insensitive**
-     dictionary, so any casing works) and any **child seasons'** AniDB ids
-   - `AnimeThemesApi.FindByAniDbId` batches ids (25 per request) and expands each match with the
-     sibling anime in its AnimeThemes `series` group that are **seasons of the same show**. The
-     series grouping is franchise-wide (spin-offs, movies, remakes; remakes share the exact title,
-     and only the year separates them), so siblings pass two gates: `IsSameShow` (same format and
-     title match after stripping season markers and premiere year within 10) and `AnimeRelations`
-     (AniList prequel/sequel reachability; seasons chain through these, while
-     `SPIN_OFF`/`ALTERNATIVE` do not). AniList ids come from the AnimeThemes resources; relations
-     are cached in `animethemes-relations.json` beside the plugin config and unknown data falls
-     back to the title heuristic
-   - yields per-item theme pools (`ItemWithAnime`) covering all matched anime
+    - collects the item's AniDB provider id (`TryGetProviderId("AniDB", …)`, **case-insensitive**
+      dictionary, so any casing works) and any **child seasons'** AniDB ids
+    - `AnimeThemesApi.FindByAniDbId` batches ids (25 per request) and expands each match with the
+      sibling anime in its AnimeThemes `series` group that are **seasons of the same show**. The
+      series grouping is franchise-wide (spin-offs, movies, remakes; remakes share the exact title,
+      and only the year separates them), so siblings pass two gates: `IsSameShow` (same format and
+      title match after stripping season markers and premiere year within 10) and `AnimeRelations`
+      (AniList prequel/sequel reachability; seasons chain through these, while
+      `SPIN_OFF`/`ALTERNATIVE` do not). AniList ids come from the AnimeThemes resources; relations
+      are cached in `animethemes-relations.json` beside the plugin config and unknown data falls
+      back to the title heuristic
+    - yields per-item theme pools (`ItemWithAnime`) covering all matched anime
 4. `AnimeThemesDownloader.HandleAsync` processes items through `Parallel.ForEachAsync`
    (parallelism config, clamped ≥ 1): theme selection (`GetBestThemes` filters and `Rate()`
    scoring, `DistinctBy(Entry.Id)`, one file per theme **version**), then per media type the
@@ -93,7 +93,7 @@ Other pieces:
   Numbers are unique within the pool. Never reuse the per-anime `sequence` (multi-season pools
   produced duplicate `0-01`s and `0-00` for null sequences)
 - `marker` is `n` (loudnorm mode) or volume×100
-- `size` is the upstream byte size, so a changed file is a *new* file (auto-refresh)
+- `size` is the upstream byte size, so a changed file is a _new_ file (auto-refresh)
 - `-other` is the extra-file suffix so Sonarr/Radarr skip theme media in disk scans (their
   `ExcludedExtraFilesRegex` matches `-(other|trailer|…)` before the extension). Jellyfin classifies
   theme media by **folder** (`backdrops`/`theme-music` win before suffix rules in
@@ -142,9 +142,10 @@ clients that keep list order; `jellyfin-ordered-theme-playback.user.js` in the r
   house pattern distinguishes user cancellation from timeouts (timeouts surface as
   `TaskCanceledException`):
 
-  ```csharp
-  catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-  ```
+    ```csharp
+    catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+    ```
+
 - Cleanup runs **after** downloads and is skipped entirely when a download failed or when all
   candidates were dropped by unusable API payloads. A failure must never remove existing themes.
   Its deletions count as "changes" so metadata refreshes.
@@ -162,13 +163,18 @@ removed to avoid duplicate PRs. Workflows are fork-aware (`${{ github.repository
 reusable `jellyfin/jellyfin-meta-plugins` workflows at SHA pins. `check-meta-plugins` (weekly and on
 changes to the workflows that hold the pin) diffs the pin against upstream `master` in the job
 summary and opens a bump PR only when the delta is more than submodule-pointer churn; Dependabot
-cannot track branch-SHA pins, so without it the pin drifts silently.
+cannot track branch-SHA pins, so without it the pin drifts silently. Both bump bots
+(`check-meta-plugins`, `check-jprm`) push their branches with the `META_PLUGINS_BOT_TOKEN`
+repository secret — a fine-grained PAT scoped to this repo with Contents, Pull requests, Workflows
+and Issues: write — because `GITHUB_TOKEN` can never push `.github/workflows/` changes (no
+`permissions:` block helps). Without the secret, a drift run opens or updates a
+`chore: … pin drift` issue instead and closes it once the pin is current again.
 
 `publish.yaml` runs on GitHub release. JPRM builds the zip, the assets (md5 and sha256 checksums)
 go to the release, and `jprm repo add ./manifest.json <zip> --plugin-url …` updates `manifest.json`
 (checksum, newest-first order) and opens a PR with the update. `manifest.json` is
-machine-maintained: never hand-edit entries. That PR needs the repo setting *Allow GitHub Actions
-to create and approve pull requests* on the *Actions* page (`can_approve_pull_request_reviews`);
+machine-maintained: never hand-edit entries. That PR needs the repo setting _Allow GitHub Actions
+to create and approve pull requests_ on the _Actions_ page (`can_approve_pull_request_reviews`);
 without it the job fails right after pushing its branch. The `jprm==<version>` pip pin lives inline
 where Dependabot cannot see it; `check-jprm` (weekly and on changes to `publish.yaml`) validates it
 against PyPI and opens a bump PR when it falls behind.
