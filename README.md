@@ -10,12 +10,15 @@ them into Jellyfin's native **theme songs** and **theme videos**, the music that
 browse and the clips shown on a show's page.
 
 - **Theme songs** (`theme-music/*.mp3`) and **theme videos** (`backdrops/*.webm`)
+- **Named after the song** (for example `0-01_One Day__50__…-other.mp3`), so theme media is recognizable
 - Kept **in sync automatically**. New themes appear, outdated ones disappear, changed files get replaced
 - **Multi-season aware**. Fetches all seasons of a show, and only seasons of that show
+- **Smart picks**: prefers uncensored, unsubbed masters without credits, and sharper encodes
 - Optional **loudness normalization** so themes play at about the same loudness as dialogue
 
-> **Requires the [AniDB plugin](https://github.com/jellyfin/jellyfin-plugin-anidb)**. Themes are
-> matched by each series' AniDB ID.
+> **Matching**: themes are matched by each series' AniDB, AniList or MAL ID. The
+> [AniDB plugin](https://github.com/jellyfin/jellyfin-plugin-anidb) is the easiest source of one.
+> Without any ID, the optional _Match by title_ setting matches by name instead.
 
 ## Compatibility
 
@@ -48,8 +51,10 @@ AnimeThemes:
 - Themes that no longer match your configuration, or that were removed upstream, are deleted.
 - Files whose content changed upstream are re-downloaded.
 - **Multi-season shows are fully covered.** AnimeThemes groups whole franchises, so each candidate
-  is verified to be an actual season of _your_ show. Candidates match by format, title and premiere
-  year, then against AniList's prequel/sequel relations. Spin-offs, movies and remakes stay out.
+  is verified to be an actual season of _your_ show. Candidates match by format, title (alternate
+  titles count) and premiere year, then against AniList's prequel/sequel relations. Spin-offs,
+  movies and remakes stay out.
+- API announcements (for example planned maintenance) are logged at the start of each run.
 - Files the plugin did not create are never touched.
 
 Setting a fetch type to _Don't download_ also removes existing themes of that type.
@@ -85,16 +90,17 @@ If you want openings to play before endings in the web client, pick one of these
 
 Audio and video are configured separately. Series and movies have separate settings too.
 
-| Setting (as shown in the UI)            | What it does                                                                                                                                                                                     |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Degree of Parallelism                   | Items processed at once. Default `1` goes easy on the servers; higher values can trip the CDN's rate limit. Retries and the next run recover.                                                    |
-| Included / Excluded Libraries (Regex)   | Case-insensitive library name filters.                                                                                                                                                           |
-| Fetch type                              | _All themes_ (every theme and each of its versions; shows can use several cuts of one opening or ending), _Single theme_, or _Don't download_ (which also removes existing themes of that type). |
-| Ignore themes that overlap with episode | Drops themes that blend into episode footage.                                                                                                                                                    |
-| Ignore themes that contain credits      | Drops themes with credits in them. Useful when the video plays as background.                                                                                                                    |
-| Ignore OP themes / Ignore ED themes     | Limit which kinds of themes are considered.                                                                                                                                                      |
-| Normalize loudness                      | Keeps themes at a consistent loudness relative to dialogue (ffmpeg `loudnorm`) instead of a fixed volume.                                                                                        |
-| Volume                                  | Fixed volume baked into the files. `0` mutes videos entirely. Ignored when loudness normalization is on.                                                                                         |
+| Setting (as shown in the UI)            | What it does                                                                                                                                                                                                                                                        |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Degree of Parallelism                   | Items processed at once. Default `1` goes easy on the servers; higher values can trip the CDN's rate limit. Retries and the next run recover.                                                                                                                       |
+| Included / Excluded Libraries (Regex)   | Case-insensitive library name filters.                                                                                                                                                                                                                              |
+| Match by title                          | Finds themes by name for items that have no AniDB, AniList or MAL ID. Opt-in: similar titles and remakes can match wrongly.                                                                                                                                         |
+| Fetch type                              | _All themes_ (every theme and each of its versions; shows can use several cuts of one opening or ending), _Single theme_, _Random theme_ (one pseudo-random theme, the same pick every run), or _Don't download_ (which also removes existing themes of that type). |
+| Ignore themes that overlap with episode | Drops themes that blend into episode footage.                                                                                                                                                                                                                       |
+| Ignore themes that contain credits      | Drops themes with credits in them. Useful when the video plays as background.                                                                                                                                                                                       |
+| Ignore OP themes / Ignore ED themes     | Limit which kinds of themes are considered.                                                                                                                                                                                                                         |
+| Normalize loudness                      | Keeps themes at a consistent loudness relative to dialogue (ffmpeg `loudnorm`) instead of a fixed volume.                                                                                                                                                           |
+| Volume                                  | Fixed volume baked into the files. `0` mutes videos entirely. Ignored when loudness normalization is on.                                                                                                                                                            |
 
 ## Where the files live
 
@@ -103,18 +109,21 @@ Theme files live next to the media they belong to, and the location is not confi
 - theme songs: `<series or movie folder>/theme-music/*.mp3`
 - theme videos: `<series or movie folder>/backdrops/*.webm`
 
-File names encode the theme order, the processing settings and the upstream content size
-(for example `0-01_Show-OP1__50__12345678-other.webm`). The name is how the plugin knows what to
-keep, refresh or remove. The `-other` suffix marks the files as extras for tools like Sonarr and
-Radarr, so they never mistake theme media for episodes or movies. Files placed in these folders by
-hand are never touched.
+File names encode the theme order, the song title, the processing settings and the upstream content
+size (for example `0-01_One Day__50__12345678-other.mp3`). The song title is what the theme is
+called; older files named after the source encode are renamed in place, never re-downloaded. The
+name is how the plugin knows what to keep, refresh or remove. The `-other` suffix marks the files
+as extras for tools like Sonarr and Radarr, so they never mistake theme media for episodes or
+movies. Files placed in these folders by hand are never touched.
 
 ## Troubleshooting
 
-**Nothing downloads.** Themes are matched by the _AniDB_ provider id on each series or movie. If the
-task log says `Skipping N of M item(s) without an AniDB provider id`, install the
-[AniDB plugin](https://github.com/jellyfin/jellyfin-plugin-anidb) and refresh your metadata so the
-IDs appear. Check the item's metadata IDs in the dashboard to confirm.
+**Nothing downloads.** Themes are matched by the AniDB, AniList or MAL provider ID on each series
+or movie. If the task log says `Skipping N of M item(s) without a supported provider id
+(AniDB/AniList/MAL)`, install a metadata plugin that writes one of those IDs (the
+[AniDB plugin](https://github.com/jellyfin/jellyfin-plugin-anidb) is the classic choice), refresh
+your metadata, and check the item's metadata IDs in the dashboard. Or enable _Match by title_ in the
+plugin settings to match by name instead.
 
 **The log says "AnimeThemes has no themes for this anime yet".** The show exists on AnimeThemes but
 has no published themes yet. The next task run picks them up.

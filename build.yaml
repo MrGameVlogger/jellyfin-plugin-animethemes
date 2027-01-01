@@ -8,7 +8,7 @@ overview: "Plugin for Jellyfin that fetches anime themes (OPs and EDs) from anim
 description: >
   Plugin for Jellyfin that fetches anime themes (OPs and EDs) from animethemes.moe.
 
-  **Since the AniDB ID is used to find the matching themes, you'll need to install the AniDB plugin.**
+  Themes are matched by each series' AniDB, AniList or MAL ID; the optional "Match by title" setting finds themes for items without one.
 
 category: "Metadata"
 owner: "MrGameVlogger"
