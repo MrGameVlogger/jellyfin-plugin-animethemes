@@ -58,6 +58,17 @@ public class AnimeThemesDownloader : IDisposable
     /// </summary>
     private static readonly SemaphoreSlim DownloadGate = new(1, 1);
 
+    /// <summary>
+    /// The external sites a lookup understands, with the provider id keys Jellyfin metadata
+    /// sources write for them.
+    /// </summary>
+    private static readonly (string Site, string[] Keys)[] KnownSites =
+    [
+        ("ANIDB", ["AniDB"]),
+        ("ANILIST", ["AniList"]),
+        ("MAL", ["MAL", "MyAnimeList"]),
+    ];
+
     private readonly HttpClient _client;
     private readonly AnimeThemesApi _api;
     private readonly ILogger<AnimeThemesDownloader> _logger;
@@ -85,33 +96,47 @@ public class AnimeThemesDownloader : IDisposable
     /// Checks if this item should be processed.
     /// </summary>
     /// <param name="item">Item to check.</param>
+    /// <param name="configuration">The configuration that sets the rules.</param>
     /// <returns>Whether item should be processed.</returns>
-    public bool ShouldUpdate(BaseItem item)
+    public bool ShouldUpdate(BaseItem item, PluginConfiguration configuration)
     {
         // Every anime is re-checked on every run so newly added themes are picked up,
-        // obsolete ones removed and replaced content re-downloaded.
-        return TryGetAniDbId(item, out _);
+        // obsolete ones removed and replaced content re-downloaded. Items without any
+        // provider id still count when title matching is on.
+        return GetExternalIds(item).Count > 0 || configuration.MatchByTitle;
+    }
+
+    /// <summary>
+    /// Logs the announcements the AnimeThemes API publishes, so planned maintenance shows up in
+    /// the run log instead of as a mysterious failure.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task.</returns>
+    public async ValueTask LogAnnouncementsAsync(CancellationToken cancellationToken = default)
+    {
+        foreach (var announcement in await _api.GetAnnouncementsAsync(cancellationToken).ConfigureAwait(false))
+        {
+            _logger.LogWarning("AnimeThemes API announcement: {Announcement}", announcement);
+        }
     }
 
     /// <summary>
     /// Resolves a list of BaseItems to a list of BaseItems with their corresponding anime object.
     /// </summary>
     /// <param name="items">Chunk of items.</param>
+    /// <param name="configuration">The configuration that sets the rules.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A filtered list of items to be processed with their corresponding anime.</returns>
-    public async IAsyncEnumerable<ItemWithAnime> ResolveItems(BaseItem[] items, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async IAsyncEnumerable<ItemWithAnime> ResolveItems(BaseItem[] items, PluginConfiguration configuration, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        // Multi-season series: seasons can carry their own AniDB ids and count as lookup
+        // Multi-season series: seasons can carry their own provider ids and count as lookup
         // sources for the series, so no season's themes are missed.
-        var seasonIdsByItem = GetSeasonAniDbIds(items, cancellationToken);
+        var seasonIdsByItem = GetSeasonProviderIds(items, cancellationToken);
 
-        var lookupIds = new HashSet<int>();
+        var lookupIds = new HashSet<(string Site, int Id)>();
         foreach (var item in items)
         {
-            if (TryGetAniDbId(item, out var primaryId))
-            {
-                lookupIds.Add(primaryId);
-            }
+            lookupIds.UnionWith(GetExternalIds(item));
 
             if (seasonIdsByItem.TryGetValue(item.Id, out var seasonIds))
             {
@@ -119,18 +144,13 @@ public class AnimeThemesDownloader : IDisposable
             }
         }
 
-        var animeByAniDb = await _api.FindByAniDbId(lookupIds, cancellationToken).ConfigureAwait(false);
+        var animeById = await _api.FindByExternalIds(lookupIds, cancellationToken).ConfigureAwait(false);
 
         foreach (var item in items)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            List<int> ids = [];
-            if (TryGetAniDbId(item, out var primaryId))
-            {
-                ids.Add(primaryId);
-            }
-
+            List<(string Site, int Id)> ids = [.. GetExternalIds(item)];
             if (seasonIdsByItem.TryGetValue(item.Id, out var seasonIds))
             {
                 ids.AddRange(seasonIds);
@@ -141,7 +161,17 @@ public class AnimeThemesDownloader : IDisposable
             var matched = new Dictionary<int, Anime>();
             foreach (var id in ids)
             {
-                foreach (var anime in animeByAniDb.GetValueOrDefault(id) ?? [])
+                foreach (var anime in animeById.GetValueOrDefault(id) ?? [])
+                {
+                    matched.TryAdd(anime.Id, anime);
+                }
+            }
+
+            // Items without any provider id can still match by title when the user opts in. An
+            // id-based miss is authoritative and never falls back to titles.
+            if (matched.Count == 0 && ids.Count == 0 && configuration.MatchByTitle && !string.IsNullOrWhiteSpace(item.Name))
+            {
+                foreach (var anime in await _api.FindByTitle(item.Name, item.ProductionYear, cancellationToken).ConfigureAwait(false))
                 {
                     matched.TryAdd(anime.Id, anime);
                 }
@@ -157,14 +187,14 @@ public class AnimeThemesDownloader : IDisposable
     }
 
     /// <summary>
-    /// Collects the AniDB ids of the seasons of the given series.
+    /// Collects the external ids of the seasons of the given series.
     /// </summary>
     /// <param name="items">The items to inspect.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>Season AniDB ids, keyed by the id of the parent item.</returns>
-    private Dictionary<Guid, List<int>> GetSeasonAniDbIds(BaseItem[] items, CancellationToken cancellationToken)
+    /// <returns>Season external ids, keyed by the id of the parent item.</returns>
+    private Dictionary<Guid, List<(string Site, int Id)>> GetSeasonProviderIds(BaseItem[] items, CancellationToken cancellationToken)
     {
-        var result = new Dictionary<Guid, List<int>>();
+        var result = new Dictionary<Guid, List<(string Site, int Id)>>();
         var series = items.Where(it => it.GetBaseItemKind() == BaseItemKind.Series).ToList();
         if (series.Count == 0)
         {
@@ -191,18 +221,16 @@ public class AnimeThemesDownloader : IDisposable
 
         foreach (var season in seasons)
         {
-            if (!TryGetAniDbProviderId(season, out var id))
+            foreach (var id in GetExternalIds(season))
             {
-                continue;
-            }
+                if (!result.TryGetValue(season.ParentId, out var list))
+                {
+                    list = [];
+                    result[season.ParentId] = list;
+                }
 
-            if (!result.TryGetValue(season.ParentId, out var list))
-            {
-                list = [];
-                result[season.ParentId] = list;
+                list.Add(id);
             }
-
-            list.Add(id);
         }
 
         return result;
@@ -257,7 +285,7 @@ public class AnimeThemesDownloader : IDisposable
         var distinctThemes = GetBestThemes(animes, settings).DistinctBy(it => it.Entry.Id);
 
         // Pick themes according to fetch type
-        var requiredThemes = PickThemes(settings.FetchType, distinctThemes);
+        var requiredThemes = PickThemes(settings.FetchType, distinctThemes, item.Id);
 
         // Turn them into downloadable links
         var links = ExtractLinks(type, requiredThemes, settings).ToArray();
@@ -323,7 +351,7 @@ public class AnimeThemesDownloader : IDisposable
         return changesMade;
     }
 
-    private IEnumerable<FlattenedTheme> PickThemes(FetchType fetchType, IEnumerable<FlattenedTheme> themes)
+    private IEnumerable<FlattenedTheme> PickThemes(FetchType fetchType, IEnumerable<FlattenedTheme> themes, Guid itemId)
     {
         switch (fetchType)
         {
@@ -331,10 +359,36 @@ public class AnimeThemesDownloader : IDisposable
                 return [];
             case FetchType.Single:
                 return themes.Take(1);
+            case FetchType.Random:
+
+                // Pseudo-random but stable per item: a re-run keeps the same pick, so the fetch
+                // type never churns downloads. The pool is exactly what "All" would fetch.
+                return themes.OrderBy(it => StablePick(itemId, it.Entry.Id)).Take(1);
             case FetchType.All:
                 return themes;
             default:
                 throw new ArgumentOutOfRangeException(nameof(fetchType), fetchType, "Unknown fetch type");
+        }
+    }
+
+    /// <summary>
+    /// A stable pseudo-random value for a theme of an item, so a random fetch type picks the same
+    /// theme on every run.
+    /// </summary>
+    /// <param name="itemId">The id of the item.</param>
+    /// <param name="entryId">The id of the theme entry.</param>
+    /// <returns>A deterministic hash.</returns>
+    private static int StablePick(Guid itemId, int entryId)
+    {
+        unchecked
+        {
+            int hash = 17;
+            foreach (var b in itemId.ToByteArray())
+            {
+                hash = (hash * 31) + b;
+            }
+
+            return (hash * 31) + entryId;
         }
     }
 
@@ -343,13 +397,16 @@ public class AnimeThemesDownloader : IDisposable
         bool isAudio = type == MediaType.Audio;
 
         // Number themes per type so openings run 0-01, 0-02 … before insert songs 1- … and
-        // endings 2- …. Within a type they are ordered by season (year), then sequence, then
-        // version, then file name. The numbers are unique within the pool, so multi-season
-        // series never show doubles or a meaningless 0-00.
+        // endings 2- …. Within a type they are ordered by season (year, then premiere season),
+        // then sequence, then version, then file name. The numbers are unique within the pool,
+        // so multi-season series never show doubles or a meaningless 0-00.
         var counters = new Dictionary<int, int>();
         var ordered = themes
             .OrderBy(it => ThemeRank(it.Theme.Type))
             .ThenBy(it => it.Year ?? int.MaxValue)
+
+            // The enum values are in chronological order within a year; unknown seasons sort last.
+            .ThenBy(it => it.Season is AnimeSeason season ? (int)season : int.MaxValue)
             .ThenBy(it => it.Theme.Sequence ?? int.MaxValue)
             .ThenBy(it => it.Entry.Version ?? 1)
             .ThenBy(it => it.Video.Filename, StringComparer.Ordinal);
@@ -748,37 +805,28 @@ public class AnimeThemesDownloader : IDisposable
         return (true, false);
     }
 
-    private bool TryGetAniDbId(BaseItem item, out int id)
-    {
-        // Only series and movies are processed on their own; season ids are collected as extra
-        // lookup sources for their series.
-        if (item.GetBaseItemKind() != BaseItemKind.Series && item.GetBaseItemKind() != BaseItemKind.Movie)
-        {
-            id = -1;
-            return false;
-        }
-
-        return TryGetAniDbProviderId(item, out id);
-    }
-
     /// <summary>
-    /// Reads the AniDB provider id of any item, regardless of its type.
+    /// Reads the external ids of an item for every site the lookup understands.
     /// </summary>
     /// <param name="item">The item to read.</param>
-    /// <param name="id">The parsed AniDB id.</param>
-    /// <returns>Whether the item has a valid AniDB id.</returns>
-    private bool TryGetAniDbProviderId(BaseItem item, out int id)
+    /// <returns>The external ids found on the item.</returns>
+    private static List<(string Site, int Id)> GetExternalIds(BaseItem item)
     {
-        id = -1;
-
-        if (item.TryGetProviderId("AniDB", out var idAsString)
-            && int.TryParse(idAsString, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedId))
+        var result = new List<(string Site, int Id)>();
+        foreach (var (site, keys) in KnownSites)
         {
-            id = parsedId;
-            return true;
+            foreach (var key in keys)
+            {
+                if (item.TryGetProviderId(key, out var idAsString)
+                    && int.TryParse(idAsString, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedId))
+                {
+                    result.Add((site, parsedId));
+                    break;
+                }
+            }
         }
 
-        return false;
+        return result;
     }
 
     /// <summary>
@@ -814,7 +862,7 @@ public class AnimeThemesDownloader : IDisposable
 
     private FlattenedTheme Wrap(Anime anime, AnimeTheme theme, AnimeThemeEntry entry, Video video)
     {
-        return new FlattenedTheme(theme, entry, video, video.Audio, anime.Year);
+        return new FlattenedTheme(theme, entry, video, video.Audio, anime.Year, anime.Season);
     }
 
     private double Rate(FlattenedTheme theme)

@@ -16,6 +16,7 @@ public class PluginConfiguration : BasePluginConfiguration
         DegreeOfParallelism = 1;
         IncludeLibraries = "^.*$";
         ExcludeLibraries = string.Empty;
+        MatchByTitle = false;
 
         AudioSettings = new MediaTypeConfiguration()
         {
@@ -54,6 +55,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets a regex for libraries to exclude from consideration.
     /// </summary>
     public string ExcludeLibraries { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether items without a supported provider id may be
+    /// matched by title. Title matching can mis-attribute remakes and similarly named shows.
+    /// </summary>
+    public bool MatchByTitle { get; set; }
 
     /// <summary>
     /// Gets or sets the audio settings.

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,11 +23,16 @@ namespace Jellyfin.Plugin.AnimeThemes;
 public sealed class AnimeThemesApi : IDisposable
 {
     /// <summary>
-    /// Number of AniDB ids resolved per request. Every match also pulls in the full theme tree of
+    /// Number of external ids resolved per request. Every match also pulls in the full theme tree of
     /// its series (the seasons of the show), so this is kept well below the API's query complexity
     /// limit while staying small enough that a run stays under the 90 requests/minute budget.
     /// </summary>
     private const int QueryBatchSize = 25;
+
+    /// <summary>
+    /// Number of candidates a title search may return before the title rules gate them.
+    /// </summary>
+    private const int SearchResultCount = 10;
 
     /// <summary>
     /// Largest premiere-year gap between a show and one of its seasons. Remakes of a show share
@@ -34,8 +41,8 @@ public sealed class AnimeThemesApi : IDisposable
     private const int MaxSeasonYearGap = 10;
 
     private const string FilterAnimeByExternalSiteQuery = """
-        query ($ids: [Int!]!) {
-            filterAnimeByExternalSite(site: ANIDB, id: $ids) {
+        query ($site: ResourceSite!, $ids: [Int!]!) {
+            filterAnimeByExternalSite(site: $site, id: $ids) {
                 ...AnimeDetails
                 series {
                     nodes {
@@ -48,11 +55,43 @@ public sealed class AnimeThemesApi : IDisposable
                 }
             }
         }
+        """;
 
+    private const string SearchAnimeQuery = """
+        query ($search: String!, $first: Int!) {
+            results: search(search: $search, first: $first) {
+                anime {
+                    data {
+                        ...AnimeDetails
+                        series {
+                            nodes {
+                                anime {
+                                    nodes {
+                                        ...AnimeDetails
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        """;
+
+    private const string AnnouncementsQuery = """
+        query {
+            currentAnnouncements {
+                content
+            }
+        }
+        """;
+
+    private const string AnimeDetailsFragment = """
         fragment AnimeDetails on Anime {
             id
             slug
             year
+            season
             format
             title {
                 romaji
@@ -144,73 +183,173 @@ public sealed class AnimeThemesApi : IDisposable
     }
 
     /// <summary>
-    /// Finds anime with all their themes by their AniDB Ids. Each result also contains the other
-    /// anime of the same AnimeThemes series (the seasons of the show).
+    /// Finds anime with all their themes by their external ids (AniDB, AniList or MAL). Each
+    /// result also contains the other anime of the same AnimeThemes series (the seasons of the
+    /// show).
     /// </summary>
-    /// <param name="ids">IDs on AniDB.</param>
+    /// <param name="ids">External ids to look up, tagged with their site.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A dictionary with an entry for each passed <paramref name="ids"/>.</returns>
-    public async ValueTask<Dictionary<int, Anime[]>> FindByAniDbId(IEnumerable<int> ids, CancellationToken cancellationToken = default)
+    public async ValueTask<Dictionary<(string Site, int Id), Anime[]>> FindByExternalIds(IReadOnlyCollection<(string Site, int Id)> ids, CancellationToken cancellationToken = default)
     {
         var idList = ids.Distinct().ToArray();
 
         _logger.LogInformation("Looking up {Count} shows in the AnimeThemes db...", idList.Length);
 
         var found = new List<Anime>();
-        foreach (var batch in idList.Chunk(QueryBatchSize))
+        foreach (var siteGroup in idList.GroupBy(it => it.Site))
         {
-            var response = await QueryBatchAsync(batch, cancellationToken).ConfigureAwait(false);
-
-            if (response?.Errors is { Count: > 0 })
+            foreach (var batch in siteGroup.Select(it => it.Id).ToArray().Chunk(QueryBatchSize))
             {
-                _logger.LogError("AnimeThemes API returned errors: {Errors}", string.Join("; ", response.Errors.Select(it => it.Message)));
-            }
+                var response = await QueryBatchAsync(siteGroup.Key, batch, cancellationToken).ConfigureAwait(false);
 
-            found.AddRange(response?.Data?.Anime ?? []);
+                if (response?.Errors is { Count: > 0 })
+                {
+                    _logger.LogError("AnimeThemes API returned errors: {Errors}", string.Join("; ", response.Errors.Select(it => it.Message)));
+                }
+
+                found.AddRange(response?.Data?.Anime ?? []);
+            }
         }
 
-        // Index the matches by the AniDB id they were found through.
-        var byAniId = new Dictionary<int, List<Anime>>();
+        // Index the matches by every requested id they were found through, so a match found via
+        // its AniList id answers the request for that id and nothing else.
+        var requested = idList.ToDictionary(it => (it.Site.ToUpperInvariant(), it.Id), it => it);
+        var byId = new Dictionary<(string Site, int Id), List<Anime>>();
         foreach (var anime in found)
         {
-            if (anime.AniDbId is not int key)
+            foreach (var resource in anime.Resources ?? [])
             {
-                continue;
-            }
+                if (resource.ExternalId is not int externalId || string.IsNullOrEmpty(resource.Site))
+                {
+                    continue;
+                }
 
-            if (!byAniId.TryGetValue(key, out var list))
-            {
-                list = [];
-                byAniId[key] = list;
-            }
+                if (!requested.TryGetValue((resource.Site.ToUpperInvariant(), externalId), out var key))
+                {
+                    continue;
+                }
 
-            list.Add(anime);
+                if (!byId.TryGetValue(key, out var list))
+                {
+                    list = [];
+                    byId[key] = list;
+                }
+
+                list.Add(anime);
+            }
         }
 
         // Every requested id maps to its matches plus the seasons of their series.
-        var result = new Dictionary<int, Anime[]>(idList.Length);
+        var result = new Dictionary<(string Site, int Id), Anime[]>(idList.Length);
         foreach (var id in idList)
         {
-            var expanded = new Dictionary<int, Anime>();
-            foreach (var root in byAniId.GetValueOrDefault(id) ?? [])
-            {
-                // Series groups are franchise-wide: the title/format/year filter keeps same-show
-                // candidates and AniList relations then separate seasons from the rest.
-                var candidates = ExpandWithSeries(root).ToList();
-                var seasons = await _relations.PruneToSeasonsAsync(root, candidates, cancellationToken).ConfigureAwait(false);
-
-                foreach (var anime in seasons)
-                {
-                    expanded.TryAdd(anime.Id, anime);
-                }
-            }
-
-            result[id] = [.. expanded.Values];
+            result[id] = await ExpandSeasonsAsync(byId.GetValueOrDefault(id) ?? [], cancellationToken).ConfigureAwait(false);
         }
 
         _logger.LogInformation("Of a total of {TotalCount} shows, we were able to find entries for {FinalCount} shows", idList.Length, result.Values.Count(it => it.Length > 0));
 
         return result;
+    }
+
+    /// <summary>
+    /// Finds anime by title when an item carries no supported provider id. Candidates are gated
+    /// by the same title rules used for season matching and, when known, by the premiere-year
+    /// window, so remakes and similarly named shows do not match.
+    /// </summary>
+    /// <param name="name">The item name to search for.</param>
+    /// <param name="year">The premiere year of the item, if known.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The matching anime, including the seasons of their series.</returns>
+    public async ValueTask<Anime[]> FindByTitle(string name, int? year, CancellationToken cancellationToken = default)
+    {
+        _logger.LogInformation("Searching the AnimeThemes db by title for \"{Name}\"...", name);
+
+        var payload = new { query = SearchAnimeQuery + "\n\n" + AnimeDetailsFragment, variables = new { search = name, first = SearchResultCount } };
+
+        try
+        {
+            using var result = await _client.PostAsJsonAsync("/", payload, cancellationToken).ConfigureAwait(false);
+            result.EnsureSuccessStatusCode();
+
+            using var document = await JsonDocument.ParseAsync(await result.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), cancellationToken: cancellationToken).ConfigureAwait(false);
+            var candidates = JsonSerializer.Deserialize<Collection<Anime>>(document.RootElement.GetProperty("data").GetProperty("results").GetProperty("anime").GetProperty("data")) ?? [];
+
+            var matches = candidates
+                .Where(anime => TitleMatches(name, anime))
+                .Where(anime => year is not int y || anime.Year is not int ay || Math.Abs(ay - y) <= MaxSeasonYearGap)
+                .ToList();
+
+            var expanded = new Dictionary<int, Anime>();
+            foreach (var match in matches)
+            {
+                foreach (var anime in await ExpandSeasonsAsync([match], cancellationToken).ConfigureAwait(false))
+                {
+                    expanded.TryAdd(anime.Id, anime);
+                }
+            }
+
+            _logger.LogInformation("Title search for \"{Name}\" matched {Count} anime", name, expanded.Count);
+            return [.. expanded.Values];
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // A title lookup failure must not abort the run; the affected item is simply skipped.
+            _logger.LogError(e, "Could not search the AnimeThemes db by title for \"{Name}\"", name);
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Reads the announcements the AnimeThemes API publishes, e.g. planned maintenance.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The announcement texts; empty when there are none.</returns>
+    public async ValueTask<IReadOnlyList<string>> GetAnnouncementsAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var result = await _client.PostAsJsonAsync("/", new { query = AnnouncementsQuery }, cancellationToken).ConfigureAwait(false);
+            result.EnsureSuccessStatusCode();
+
+            using var document = await JsonDocument.ParseAsync(await result.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), cancellationToken: cancellationToken).ConfigureAwait(false);
+            return document.RootElement.GetProperty("data").GetProperty("currentAnnouncements").EnumerateArray()
+                .Select(it => it.GetProperty("content").GetString())
+                .Where(it => !string.IsNullOrWhiteSpace(it))
+                .Select(it => it!)
+                .ToList();
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // Announcements are informational only and never worth failing a run over.
+            _logger.LogWarning(e, "Could not read AnimeThemes API announcements");
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Expands a set of matches with the seasons of their series.
+    /// </summary>
+    /// <param name="roots">The matched anime.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The matches and their seasons, de-duplicated.</returns>
+    private async ValueTask<Anime[]> ExpandSeasonsAsync(IReadOnlyList<Anime> roots, CancellationToken cancellationToken)
+    {
+        var expanded = new Dictionary<int, Anime>();
+        foreach (var root in roots)
+        {
+            // Series groups are franchise-wide: the title/format/year filter keeps same-show
+            // candidates and AniList relations then separate seasons from the rest.
+            var candidates = ExpandWithSeries(root).ToList();
+            var seasons = await _relations.PruneToSeasonsAsync(root, candidates, cancellationToken).ConfigureAwait(false);
+
+            foreach (var anime in seasons)
+            {
+                expanded.TryAdd(anime.Id, anime);
+            }
+        }
+
+        return [.. expanded.Values];
     }
 
     /// <summary>
@@ -279,6 +418,17 @@ public sealed class AnimeThemesApi : IDisposable
     }
 
     /// <summary>
+    /// Whether an anime goes by the given name under the title rules.
+    /// </summary>
+    /// <param name="name">The name to match.</param>
+    /// <param name="anime">The anime to check.</param>
+    /// <returns>Whether any name of the anime matches.</returns>
+    private static bool TitleMatches(string name, Anime anime)
+    {
+        return NamesOf(anime).Any(candidate => TitlesMatch(name, candidate));
+    }
+
+    /// <summary>
     /// The names an anime goes by: its romaji title plus its synonyms.
     /// </summary>
     /// <param name="anime">The anime to read.</param>
@@ -337,13 +487,13 @@ public sealed class AnimeThemesApi : IDisposable
         return normalized.Trim().TrimEnd(':', '-', '–', '—').Trim();
     }
 
-    private async ValueTask<AnimeResponse?> QueryBatchAsync(int[] ids, CancellationToken cancellationToken)
+    private async ValueTask<AnimeResponse?> QueryBatchAsync(string site, int[] ids, CancellationToken cancellationToken)
     {
-        var payload = new { query = FilterAnimeByExternalSiteQuery, variables = new { ids } };
+        var payload = new { query = FilterAnimeByExternalSiteQuery + "\n\n" + AnimeDetailsFragment, variables = new { site, ids } };
 
         try
         {
-            _logger.LogInformation("Querying the AnimeThemes GraphQL API for {Count} AniDB ids", ids.Length);
+            _logger.LogInformation("Querying the AnimeThemes GraphQL API for {Count} ids on {Site}", ids.Length, site);
             var result = await _client.PostAsJsonAsync("/", payload, cancellationToken).ConfigureAwait(false);
             result.EnsureSuccessStatusCode();
 

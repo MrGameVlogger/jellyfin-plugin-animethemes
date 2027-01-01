@@ -15,6 +15,7 @@ public record Anime(
     Collection<Synonym>? Synonyms,
     [property: JsonPropertyName("slug")] string Slug,
     [property: JsonPropertyName("year")] int? Year,
+    [property: JsonPropertyName("season")] AnimeSeason? Season,
     [property: JsonPropertyName("format")] string? Format,
     [property: JsonPropertyName("resourcesV2")]
     Collection<Resource> Resources,

@@ -65,15 +65,17 @@ public abstract class BaseThemeSearchTask
         // @formatter:on
 
         // Get the anime objects in chunks
-        var candidates = items.Where(it => _downloader.ShouldUpdate(it)).ToList();
+        var candidates = items.Where(it => _downloader.ShouldUpdate(it, configuration)).ToList();
         var skipped = items.Count - candidates.Count;
         if (skipped > 0)
         {
             _logger.LogInformation(
-                "Skipping {Skipped} of {Total} item(s) without an AniDB provider id -- install the AniDB plugin and refresh metadata to include them",
+                "Skipping {Skipped} of {Total} item(s) without a supported provider id (AniDB/AniList/MAL) -- install a metadata plugin and refresh metadata to include them, or enable title matching",
                 skipped,
                 items.Count);
         }
+
+        await _downloader.LogAnnouncementsAsync(cancellationToken).ConfigureAwait(false);
 
         // Get the anime objects in chunks. A resolution failure (e.g. the seasons lookup) skips
         // its chunk instead of aborting the run for every other item.
@@ -82,7 +84,7 @@ public abstract class BaseThemeSearchTask
         {
             try
             {
-                await foreach (var resolved in _downloader.ResolveItems(chunk, cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false))
+                await foreach (var resolved in _downloader.ResolveItems(chunk, configuration, cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false))
                 {
                     itemsWithAnime.Add(resolved);
                 }
