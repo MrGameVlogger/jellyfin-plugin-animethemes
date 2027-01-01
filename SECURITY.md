@@ -2,10 +2,10 @@
 
 ## Supported Versions
 
-| Version | Supported | Jellyfin |
-|---------|-----------|----------|
-| 7.x | Yes | 12.x |
-| 6.x and older | No | 10.11 and older (end of life) |
+| Version       | Supported | Jellyfin                      |
+| ------------- | --------- | ----------------------------- |
+| 7.x           | Yes       | 12.x                          |
+| 6.x and older | No        | 10.11 and older (end of life) |
 
 ## Reporting a Vulnerability
 

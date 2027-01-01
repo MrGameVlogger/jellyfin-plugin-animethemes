@@ -27,20 +27,20 @@ keeps those files in sync with the API forever. Themes are Jellyfin's stock
 
 ## 2. Releases made this session (oldest first)
 
-| Release | What it did |
-|---|---|
-| `7`, re-tagged `7.0.0.0` | Jellyfin 12 / .NET 10 migration; first bug-fix batch (see section 3) |
-| `7.0.1.0` | Type-aware download log messages |
-| `7.0.2.0` | "Enforce conformity" actually re-checks themed items; dropped Release Drafter drafts |
-| `7.0.3.0` | File names carry the upstream **size**, so replaced content is re-downloaded ("newest files") |
-| `7.1.0.0` | **Sync always on** (option removed), safety fixes (section 3), loudnorm, volume read-out, skip diagnostics, download pacing |
-| `7.1.1.0` | Media downloads retried (CDN 503 bursts); timeouts no longer abort runs |
-| `7.2.0.0` | Upstream issue batch: loudness normalization, numeric volume, skip diagnostics, pacing |
-| `7.3.0.0` | Multi-season collection and openings-first ordering prefixes |
-| `7.3.1.0` | Hardened ordered-name migration; lookup batching 25 ids per request |
-| `7.3.2.0` | Franchise filtering: spin-offs/movies/remakes excluded (AniList relations) |
-| `7.3.3.0` | Unique theme numbering; documented that the web client shuffles playback |
-| `7.3.4.0` | `-other` extra suffix, so Sonarr/Radarr no longer match theme media as episodes/movies |
+| Release                  | What it did                                                                                                                 |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `7`, re-tagged `7.0.0.0` | Jellyfin 12 / .NET 10 migration; first bug-fix batch (see section 3)                                                        |
+| `7.0.1.0`                | Type-aware download log messages                                                                                            |
+| `7.0.2.0`                | "Enforce conformity" actually re-checks themed items; dropped Release Drafter drafts                                        |
+| `7.0.3.0`                | File names carry the upstream **size**, so replaced content is re-downloaded ("newest files")                               |
+| `7.1.0.0`                | **Sync always on** (option removed), safety fixes (section 3), loudnorm, volume read-out, skip diagnostics, download pacing |
+| `7.1.1.0`                | Media downloads retried (CDN 503 bursts); timeouts no longer abort runs                                                     |
+| `7.2.0.0`                | Upstream issue batch: loudness normalization, numeric volume, skip diagnostics, pacing                                      |
+| `7.3.0.0`                | Multi-season collection and openings-first ordering prefixes                                                                |
+| `7.3.1.0`                | Hardened ordered-name migration; lookup batching 25 ids per request                                                         |
+| `7.3.2.0`                | Franchise filtering: spin-offs/movies/remakes excluded (AniList relations)                                                  |
+| `7.3.3.0`                | Unique theme numbering; documented that the web client shuffles playback                                                    |
+| `7.3.4.0`                | `-other` extra suffix, so Sonarr/Radarr no longer match theme media as episodes/movies                                      |
 
 Versions follow `major.minor.patch.0`, and the git tag equals the version exactly (`7.3.4.0`). The
 old re-cut-forever habit was replaced by patch releases at the user's request.
@@ -54,9 +54,9 @@ redirected but never drained (deadlock risk); null-`audio` NRE; unused `IUserMan
 library name crash; CRLF line endings (`.editorconfig` says LF); downloader registered scoped but
 captured by a singleton task.
 
-**Safety bugs found while making sync always-on:** cleanup ran *before* downloads, so a failed
+**Safety bugs found while making sync always-on:** cleanup ran _before_ downloads, so a failed
 download deleted existing themes; ffmpeg wrote straight to the final path, so a crash left a corrupt
-file that counted as valid forever; deletions didn't trigger metadata refresh; cleanup deleted *any*
+file that counted as valid forever; deletions didn't trigger metadata refresh; cleanup deleted _any_
 mp3/webm, including hand-made files; one locked file aborted the run; `RefreshMetadata` failure
 aborted the run.
 
@@ -90,7 +90,7 @@ folder first. Existing files are renamed in place via the identity migration.
 2. **AniDB's own relation API is unusable** (client registration fails with `error 302`, one request
    per 5 s, UDP needs user credentials). **AniList** has the same relation graph, and its ids are
    included in the AnimeThemes `resources`, so `AnimeRelations.cs` uses it (15 ids per request,
-   500 ms pacing; AniList rate-limits by query *cost*, and big batched queries hit 429 quickly).
+   500 ms pacing; AniList rate-limits by query _cost_, and big batched queries hit 429 quickly).
    Results are cached in `animethemes-relations.json`.
 3. **AnimeThemes `series` groups are franchise-wide**, not seasons. `.hack//Sign` pulled in
    `.hack//Roots`, and One Piece pulled in its movies. The fix is **relations AND heuristic**
@@ -107,13 +107,13 @@ folder first. Existing files are renamed in place via the identity migration.
    installable userscript (`jellyfin-ordered-theme-playback.user.js` in the repo root) and the
    `IgnoreEDs`-on-video trick.
 5. Theme extras from `theme-music/`/`backdrops/` **keep their filename as their Name** (folder-rule
-   extras are not renamed to "Theme Song 2"), so name sorting works. Jellyfin's *alphanumeric
-   sorting* zero-pads digit chunks, so `0-02` < `0-10`.
+   extras are not renamed to "Theme Song 2"), so name sorting works. Jellyfin's _alphanumeric
+   sorting_ zero-pads digit chunks, so `0-02` < `0-10`.
 6. **`jprm`** maintains `manifest.json` (checksum from the actual zip, newest-first). Gotchas: run
    from the repo root (`build.yaml` discovery), `--output` dir must pre-exist, `repo add` needs
    `./manifest.json` (bare name fails `RepoPathParam`). That last one failed release 7's first
    publish run.
-7. **Fork gotchas**: reusable workflows were gated to the *upstream* repo name (silently no-op'd),
+7. **Fork gotchas**: reusable workflows were gated to the _upstream_ repo name (silently no-op'd),
    CodeQL pointed at jellyfin-plugin-template (never ran), slash-command workflows ship a broken
    `token: .` (deleted). The default `GITHUB_TOKEN` is read-only, so workflows needed `permissions:`.
 8. **`System.Linq.Async` clashes with .NET 10** (built-in `System.Linq.AsyncEnumerable`), so it is
@@ -127,7 +127,7 @@ folder first. Existing files are renamed in place via the identity migration.
 - `order` is the per-type 1-based pool counter in (year, sequence, name) order: `0-01`, `0-02` …
   openings, `1-…` insert songs, `2-…` endings (unique; never the raw per-anime sequence)
 - `marker` is `n` (ffmpeg `loudnorm`) or volume×100
-- `size` is the upstream byte size, so replaced content is a *new* file
+- `size` is the upstream byte size, so replaced content is a _new_ file
 - `-other` is the extra-file suffix for Sonarr/Radarr (they skip `-(other|trailer|…)` files in disk
   scans); Jellyfin classifies by folder, so theme detection is unaffected
 
@@ -160,7 +160,7 @@ web-UI feature, out of scope).
   and "AniList" names).
 - Current suite covers: enum aliases (`TRANS`, `IN`), live `findAnimeByExternalSite` round-trip,
   **franchise filtering cases** (.hack 4 to 1, One Piece 5 to 3, Re:Zero 10 to 5, Fruits Basket
-  remake out, Mushoku 6 including its same-AniDB-id special, **SAO spin-off *Alternative GGO* out**
+  remake out, Mushoku 6 including its same-AniDB-id special, **SAO spin-off _Alternative GGO_ out**
   via AniList `SPIN_OFF`, Log Horizon subtitle season kept via a `SEQUEL` chain), `size` binding,
   unknown-id handling, and Polly retry with a replayable POST body.
 - API probes: write query JSON to a file (avoids shell-escaping bugs) and `curl --data @file` with

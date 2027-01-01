@@ -19,18 +19,18 @@ browse and the clips shown on a show's page.
 
 ## Compatibility
 
-| Jellyfin | Use |
-|----------|-----|
-| **12.0 or newer** | [v7+](https://github.com/MrGameVlogger/jellyfin-plugin-animethemes/releases) |
-| 10.11.x | [v6](https://github.com/EusthEnoptEron/jellyfin-plugin-animethemes/releases/tag/6) (final 10.11 release) |
+| Jellyfin          | Use                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------- |
+| **12.0 or newer** | [v7+](https://github.com/MrGameVlogger/jellyfin-plugin-animethemes/releases)                             |
+| 10.11.x           | [v6](https://github.com/EusthEnoptEron/jellyfin-plugin-animethemes/releases/tag/6) (final 10.11 release) |
 
 ## Install
 
 1. In Jellyfin, open the Dashboard, go to Plugins, then Repositories, and add:
 
-   ```
-   https://raw.githubusercontent.com/MrGameVlogger/jellyfin-plugin-animethemes/main/manifest.json
-   ```
+    ```
+    https://raw.githubusercontent.com/MrGameVlogger/jellyfin-plugin-animethemes/main/manifest.json
+    ```
 
 2. Open the plugin catalog under Plugins, install **AnimeThemes**, and restart.
 
@@ -48,24 +48,24 @@ AnimeThemes:
 - Themes that no longer match your configuration, or that were removed upstream, are deleted.
 - Files whose content changed upstream are re-downloaded.
 - **Multi-season shows are fully covered.** AnimeThemes groups whole franchises, so each candidate
-  is verified to be an actual season of *your* show. Candidates match by format, title and premiere
+  is verified to be an actual season of _your_ show. Candidates match by format, title and premiere
   year, then against AniList's prequel/sequel relations. Spin-offs, movies and remakes stay out.
 - Files the plugin did not create are never touched.
 
-Setting a fetch type to *Don't download* also removes existing themes of that type.
+Setting a fetch type to _Don't download_ also removes existing themes of that type.
 
 ## Playback order
 
 Theme files are numbered so openings sort first:
 
-| File name starts with | Themes |
-|-----------------------|--------|
-| `0-01_…`, `0-02_…` | openings |
-| `1-01_…` | insert songs |
-| `2-01_…`, `2-02_…` | endings |
+| File name starts with | Themes       |
+| --------------------- | ------------ |
+| `0-01_…`, `0-02_…`    | openings     |
+| `1-01_…`              | insert songs |
+| `2-01_…`, `2-02_…`    | endings      |
 
 That is the order you get in theme **lists** and in clients that keep list order. Jellyfin's
-*alphanumeric sorting* setting makes the numbers compare numerically (`0-02` before `0-10`).
+_alphanumeric sorting_ setting makes the numbers compare numerically (`0-02` before `0-10`).
 
 > The Jellyfin **web client shuffles background themes on purpose**. It requests theme media with
 > `sortBy=Random`, and with more endings than openings in a library, endings win the shuffle more
@@ -78,23 +78,23 @@ If you want openings to play before endings in the web client, pick one of these
   opens in a userscript manager such as Tampermonkey. The script updates itself. It strips the
   shuffle parameter from theme requests only. See its header comment to restrict it to your own host.
 
-- **Or keep it server-side simple.** Enable *Ignore ED themes* for **videos** only. The web client
+- **Or keep it server-side simple.** Enable _Ignore ED themes_ for **videos** only. The web client
   prefers background theme videos when they exist, so the random pool becomes openings only.
 
 ## Configuration
 
 Audio and video are configured separately. Series and movies have separate settings too.
 
-| Setting (as shown in the UI) | What it does |
-|---------|--------------|
-| Degree of Parallelism | Items processed at once. Default `1` goes easy on the servers; higher values can trip the CDN's rate limit. Retries and the next run recover. |
-| Included / Excluded Libraries (Regex) | Case-insensitive library name filters. |
-| Fetch type | *All themes* (every theme and each of its versions; shows can use several cuts of one opening or ending), *Single theme*, or *Don't download* (which also removes existing themes of that type). |
-| Ignore themes that overlap with episode | Drops themes that blend into episode footage. |
-| Ignore themes that contain credits | Drops themes with credits in them. Useful when the video plays as background. |
-| Ignore OP themes / Ignore ED themes | Limit which kinds of themes are considered. |
-| Normalize loudness | Keeps themes at a consistent loudness relative to dialogue (ffmpeg `loudnorm`) instead of a fixed volume. |
-| Volume | Fixed volume baked into the files. `0` mutes videos entirely. Ignored when loudness normalization is on. |
+| Setting (as shown in the UI)            | What it does                                                                                                                                                                                     |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Degree of Parallelism                   | Items processed at once. Default `1` goes easy on the servers; higher values can trip the CDN's rate limit. Retries and the next run recover.                                                    |
+| Included / Excluded Libraries (Regex)   | Case-insensitive library name filters.                                                                                                                                                           |
+| Fetch type                              | _All themes_ (every theme and each of its versions; shows can use several cuts of one opening or ending), _Single theme_, or _Don't download_ (which also removes existing themes of that type). |
+| Ignore themes that overlap with episode | Drops themes that blend into episode footage.                                                                                                                                                    |
+| Ignore themes that contain credits      | Drops themes with credits in them. Useful when the video plays as background.                                                                                                                    |
+| Ignore OP themes / Ignore ED themes     | Limit which kinds of themes are considered.                                                                                                                                                      |
+| Normalize loudness                      | Keeps themes at a consistent loudness relative to dialogue (ffmpeg `loudnorm`) instead of a fixed volume.                                                                                        |
+| Volume                                  | Fixed volume baked into the files. `0` mutes videos entirely. Ignored when loudness normalization is on.                                                                                         |
 
 ## Where the files live
 
@@ -111,7 +111,7 @@ hand are never touched.
 
 ## Troubleshooting
 
-**Nothing downloads.** Themes are matched by the *AniDB* provider id on each series or movie. If the
+**Nothing downloads.** Themes are matched by the _AniDB_ provider id on each series or movie. If the
 task log says `Skipping N of M item(s) without an AniDB provider id`, install the
 [AniDB plugin](https://github.com/jellyfin/jellyfin-plugin-anidb) and refresh your metadata so the
 IDs appear. Check the item's metadata IDs in the dashboard to confirm.

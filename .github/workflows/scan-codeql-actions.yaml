@@ -1,20 +1,20 @@
-name: '🔬 Run CodeQL (Actions & JS)'
+name: "🔬 Run CodeQL (Actions & JS)"
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
     paths:
-      - '.github/workflows/**'
-      - '**/*.js'
-      - 'Jellyfin.Plugin.AnimeThemes/Configuration/configPage.html'
+      - ".github/workflows/**"
+      - "**/*.js"
+      - "Jellyfin.Plugin.AnimeThemes/Configuration/configPage.html"
   pull_request:
-    branches: [ main ]
+    branches: [main]
     paths:
-      - '.github/workflows/**'
-      - '**/*.js'
-      - 'Jellyfin.Plugin.AnimeThemes/Configuration/configPage.html'
+      - ".github/workflows/**"
+      - "**/*.js"
+      - "Jellyfin.Plugin.AnimeThemes/Configuration/configPage.html"
   schedule:
-    - cron: '24 2 * * 4'
+    - cron: "24 2 * * 4"
   workflow_dispatch:
 
 permissions:
@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [ 'actions', 'javascript' ]
+        language: ["actions", "javascript"]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

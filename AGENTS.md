@@ -196,7 +196,7 @@ against PyPI and opens a bump PR when it falls behind.
 - Keep `targetAbi: "12.0.0.0"`. It is the minimum server version, not the current one.
 - `build.yaml` `changelog:` becomes the manifest entry text at release time.
 - Release by merging the version-bump PR, then running `gh release create <version> --target main
-  --title <version> --notes '...'`. The publish workflow does the rest and opens a PR with the
+--title <version> --notes '...'`. The publish workflow does the rest and opens a PR with the
   `manifest.json` update. Merge it too. Never re-cut a published version; ship a patch bump.
 - jprm gotchas when dry-running locally: run **from the repo root** (it finds `build.yaml`
   there), `python -m jprm plugin build . --dotnet-framework net10.0 --output <existing dir>`,
