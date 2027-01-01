@@ -11,6 +11,9 @@ dotnet build Jellyfin.Plugin.AnimeThemes.sln -c Release     # 0 warnings: TreatW
 dotnet format Jellyfin.Plugin.AnimeThemes.sln --verify-no-changes
 ```
 
+- Formatting: `prettier --write .` (Prettier defaults; the agent harness runs it on save). Keep
+  files prettier-clean instead of working around the formatter. `manifest.json` is excluded in
+  `.prettierignore` because jprm owns its layout.
 - Requires the **.NET 10 SDK** (`net10.0`). On macOS it may live in `~/.dotnet` and not be on `PATH`.
 - There is **no unit test suite** (`test.yaml` only builds). Verify behavior against the live
   AnimeThemes GraphQL API (`https://graphql.animethemes.moe/`, POST to `/`) with a scratch console
