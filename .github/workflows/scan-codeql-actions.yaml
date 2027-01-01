@@ -9,10 +9,6 @@ on:
       - "Jellyfin.Plugin.AnimeThemes/Configuration/configPage.html"
   pull_request:
     branches: [main]
-    paths:
-      - ".github/workflows/**"
-      - "**/*.js"
-      - "Jellyfin.Plugin.AnimeThemes/Configuration/configPage.html"
   schedule:
     - cron: "24 2 * * 4"
   workflow_dispatch:
