@@ -229,7 +229,7 @@ against PyPI and opens a bump PR when it falls behind.
 ## Log vocabulary (users quote these in bug reports)
 
 - `Skipping N of M item(s) without a supported provider id (AniDB/AniList/MAL)`: no metadata plugin wrote an id; install one and refresh metadata, or enable `MatchByTitle`.
-- `AnimeThemes API announcement: …`: the API published a notice (e.g. planned maintenance); logged at warning level at the start of each run.
+- `AnimeThemes API announcement: …`: the API published a notice (e.g. planned maintenance); logged at warning level at the start of each run with the link title and resolved URL.
 - `Title search for … matched …`: the title fallback ran for an item without provider ids.
 - `{Type}: AnimeThemes has no themes for this anime yet`: the series exists upstream and no openings or endings are published.
 - `{Type}: none of the N available theme video(s) match the configured filters`: relax the ignore flags.

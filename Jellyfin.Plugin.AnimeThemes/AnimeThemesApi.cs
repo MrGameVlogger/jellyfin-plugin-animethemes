@@ -35,6 +35,12 @@ public sealed class AnimeThemesApi : IDisposable
     private const int SearchResultCount = 10;
 
     /// <summary>
+    /// Base of the AnimeThemes website, used to resolve the site-relative links announcements
+    /// carry.
+    /// </summary>
+    private const string SiteBaseUrl = "https://animethemes.moe/";
+
+    /// <summary>
     /// Largest premiere-year gap between a show and one of its seasons. Remakes of a show share
     /// its title but premiere many years later; no season of one show stands this far apart.
     /// </summary>
@@ -175,9 +181,9 @@ public sealed class AnimeThemesApi : IDisposable
     private static readonly Regex PlainTextPattern = new(@"<[^>]+>", RegexOptions.Compiled);
 
     /// <summary>
-    /// The first link target in announcement content, used when the markup carries no text.
+    /// The first link in announcement content, capturing its target and inner markup.
     /// </summary>
-    private static readonly Regex LinkPattern = new("href=\"([^\"]+)\"", RegexOptions.Compiled);
+    private static readonly Regex AnchorPattern = new("<a\\b[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", RegexOptions.Compiled | RegexOptions.Singleline);
 
     /// <summary>
     /// Image descriptions in announcement content, used when the markup carries no visible text.
@@ -343,8 +349,8 @@ public sealed class AnimeThemesApi : IDisposable
     }
 
     /// <summary>
-    /// Turns an announcement's HTML into a single log-friendly line, falling back to its first
-    /// link when the markup carries no text.
+    /// Turns an announcement's HTML into a single log-friendly line: the link title and its
+    /// resolved URL, since announcement links are site-relative.
     /// </summary>
     /// <param name="content">The announcement content.</param>
     /// <returns>The plain text, or null when there is nothing to log.</returns>
@@ -355,19 +361,34 @@ public sealed class AnimeThemesApi : IDisposable
             return null;
         }
 
-        var text = WhitespacePattern.Replace(PlainTextPattern.Replace(content, string.Empty), " ").Trim();
-        if (text.Length > 0)
+        var anchor = AnchorPattern.Match(content);
+        var title = anchor.Success
+            ? StripMarkup(anchor.Groups[2].Value)
+            : StripMarkup(content);
+        if (title.Length == 0 && anchor.Success)
         {
-            return text;
+            title = string.Join(" ", AltPattern.Matches(anchor.Groups[2].Value).Select(it => it.Groups[1].Value).Where(it => !string.IsNullOrWhiteSpace(it)));
         }
 
-        var alts = AltPattern.Matches(content).Select(it => it.Groups[1].Value).Where(it => !string.IsNullOrWhiteSpace(it)).ToList();
-        if (alts.Count > 0)
+        if (!anchor.Success)
         {
-            return string.Join(" ", alts);
+            return title.Length > 0 ? title : null;
         }
 
-        return LinkPattern.Match(content) is { Success: true } link ? link.Groups[1].Value : null;
+        var url = Uri.TryCreate(new Uri(SiteBaseUrl), anchor.Groups[1].Value, out var resolved)
+            ? resolved.ToString()
+            : anchor.Groups[1].Value;
+        return title.Length > 0 ? $"{title} ({url})" : url;
+    }
+
+    /// <summary>
+    /// Reduces HTML markup to its visible text on a single line.
+    /// </summary>
+    /// <param name="markup">The markup to strip.</param>
+    /// <returns>The visible text.</returns>
+    private static string StripMarkup(string markup)
+    {
+        return WhitespacePattern.Replace(PlainTextPattern.Replace(markup, string.Empty), " ").Trim();
     }
 
     /// <summary>
