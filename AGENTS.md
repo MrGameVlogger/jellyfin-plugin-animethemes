@@ -30,11 +30,12 @@ dotnet format Jellyfin.Plugin.AnimeThemes.sln --verify-no-changes
   `POST /ScheduledTasks/Running/{id}` for `Search For Anime Themes`, and expect
   `theme-music/*.mp3` beside the series folder. Jellyfin 12 ships Polly itself and the plugin
   binds the server's copies at runtime, so the zip carries only the DLL and `meta.json`.
-- **Before pushing**: build and `dotnet format` clean, then let CodeQL run on the push and confirm
-  **0 open code-scanning alerts** (GitHub MCP tools can list them from the session).
-  `cs/catch-of-all-exceptions` has reappeared after refactorings before, so re-check after any
-  change to catch blocks.
-- Note: build/test/CodeQL workflows `paths-ignore` `**/*.md`, so docs-only pushes are CI-silent.
+- **Before pushing**: build and `dotnet format` clean, then let CodeQL run and confirm **0 open
+  code-scanning alerts**. `cs/catch-of-all-exceptions` has reappeared after refactorings before,
+  so re-check after any change to catch blocks.
+- Build/test/CodeQL workflows `paths-ignore` `**/*.md` on pushes, so docs-only pushes are
+  CI-silent. Pull requests always run both CodeQL workflows so the PR decoration sees every
+  scanning configuration.
 
 ## Architecture
 
